@@ -2,7 +2,7 @@
 
 # TalosWBC
 
-**Whole-Body Control and MPC Walking for a Humanoid Robot**
+**Unified Whole-Body Control for a Humanoid Robot**
 
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11-3776AB?logo=python&logoColor=white)](#1--set-up-the-environment)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Humble-22314E?logo=ros&logoColor=white)](#ros-2)
@@ -397,7 +397,7 @@ docs/              method, results, demo page
 ```bibtex
 @software{taloswbc,
   author = {Zhou, Shijie},
-  title  = {TalosWBC: Whole-Body Control and MPC Walking for a Humanoid Robot},
+  title  = {TalosWBC: Unified Whole-Body Control for a Humanoid Robot},
   year   = {2025},
   url    = {https://github.com/JerryPlain/TalosWBC}
 }
