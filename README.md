@@ -225,12 +225,12 @@ A repetition in a new environment, with another version of Python, gave all of t
 
 ```bash
 pip install -e ".[figures]"
-playwright install chromium                                # draws the robot in the figures and the film
+playwright install chromium                    # draws the robot
 
-python scripts/figures/draw_figures.py                     # docs/assets/*.png and *.pdf
-python scripts/export_demo.py pushes walks                 # recordings for the demo page and the film
-python scripts/figures/render_film.py                      # docs/assets/film.webp
-python -m http.server -d docs 8000                         # the demo page, at http://localhost:8000
+python scripts/figures/draw_figures.py         # docs/assets/*.png, *.pdf
+python scripts/export_demo.py pushes walks     # recordings of the robot
+python scripts/figures/render_film.py          # docs/assets/film.webp
+python -m http.server -d docs 8000             # demo page: localhost:8000
 ```
 
 Only the pictures of RViz are not made by a script: they are a recording of the screen.
@@ -242,22 +242,24 @@ Only the pictures of RViz are not made by a script: they are a recording of the 
 ```bash
 docker build -f ros2/Dockerfile -t taloswbc .
 
-xhost +local:docker                                        # lets RViz open a window
-docker run -it --rm --name taloswbc -e DISPLAY -e QT_X11_NO_MITSHM=1 -v /tmp/.X11-unix:/tmp/.X11-unix taloswbc
+xhost +local:docker                            # lets RViz open a window
+docker run -it --rm --name taloswbc -e DISPLAY -e QT_X11_NO_MITSHM=1 \
+  -v /tmp/.X11-unix:/tmp/.X11-unix taloswbc
 ```
 
 **On Ubuntu 22.04 with ROS 2 Humble** (`ros-humble-desktop`):
 
 ```bash
+conda deactivate                               # ROS uses the Python of the system
 python3 -m pip install --user --upgrade pip
-python3 -m pip install --user .                            # outside of conda: ROS uses the Python of the system
+python3 -m pip install --user .
 
 mkdir -p ~/talos_ws/src
 ln -s "$PWD"/ros2/taloswbc_* ~/talos_ws/src/
 cd ~/talos_ws && source /opt/ros/humble/setup.bash
 colcon build && source install/setup.bash
 
-ros2 launch taloswbc_ros talos.launch.py                   # RViz opens: drag the golden balls
+ros2 launch taloswbc_ros talos.launch.py       # RViz opens: drag the golden balls
 ```
 
 | option | |
@@ -282,14 +284,14 @@ ros2 topic pub --once /squat std_msgs/msg/Float64 "{data: 0.15}"
 ros2 topic pub --once /right_hand_goal geometry_msgs/msg/PoseStamped \
   "{header: {frame_id: base_footprint}, pose: {position: {x: 0.45, y: -0.2, z: 1.2}}}"
 
-ros2 run teleop_twist_keyboard teleop_twist_keyboard       # or walk it with the keyboard
-ros2 topic hz /robot_state                                 # 500 Hz
+ros2 run teleop_twist_keyboard teleop_twist_keyboard   # or use the keyboard
+ros2 topic hz /robot_state                             # 500 Hz
 ```
 
 The six tests of the nodes drive the robot over topics only:
 
 ```bash
-python3 -m pytest -q src/taloswbc_ros/test                 # in the workspace
+python3 -m pytest -q src/taloswbc_ros/test     # in the workspace
 ```
 
 ## Future work: from simulation to the real robot
