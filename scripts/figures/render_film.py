@@ -1,5 +1,7 @@
 """Take the README film from the recordings of the demo page: an animated WebP, a still, and a portrait for the figures.
 
+``--clip FILE.mp4`` takes the same scenes without the captions, 1472 x 920 at 30 frames a second. This needs ffmpeg.
+
 Needs a Chromium: ``playwright install chromium``, or name one in the environment variable CHROMIUM.
 """
 
@@ -12,6 +14,9 @@ import functools
 import http.server
 import io
 import os
+import shutil
+import subprocess
+import tempfile
 import threading
 from contextlib import contextmanager
 from pathlib import Path
@@ -32,15 +37,15 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 @contextmanager
-def studio():
+def studio(plain: bool = False):
     """The page with the scenes, open in a browser."""
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with sync_playwright() as play:
         browser = play.chromium.launch(executable_path=os.environ.get("CHROMIUM"), args=FLAGS)
-        page = browser.new_page(viewport={"width": 1200, "height": 700})
+        page = browser.new_page(viewport={"width": 1480, "height": 930})
         page.on("pageerror", lambda error: print("page error:", error))
-        page.goto(f"http://127.0.0.1:{server.server_port}/scripts/figures/film.html")
+        page.goto(f"http://127.0.0.1:{server.server_port}/scripts/figures/film.html{'?plain' if plain else ''}")
         page.wait_for_function("window.ready", timeout=60_000)
         yield page
         browser.close()
@@ -51,10 +56,10 @@ def image(data: str) -> Image.Image:
     return Image.open(io.BytesIO(base64.b64decode(data)))
 
 
-def take(job: tuple[int, int, int, int]) -> list[tuple[int, Image.Image]]:
+def take(job: tuple[int, int, int, int, bool]) -> list[tuple[int, Image.Image]]:
     """Part ``part`` of ``parts`` of a scene."""
-    scene, part, parts, fps = job
-    with studio() as page:
+    scene, part, parts, fps, plain = job
+    with studio(plain) as page:
         length = page.evaluate(f"open_scene({scene})")
         frames = np.array_split(np.arange(round(length * fps)), parts)[part]
         return [(int(i), image(page.evaluate(f"frame({i / fps})")).convert("RGB")) for i in frames]
@@ -67,25 +72,44 @@ def portrait() -> None:
     picture.crop(picture.getbbox()).save(ASSETS / "robot.png", optimize=True)
 
 
+def film(fps: int, workers: int, plain: bool = False) -> list[Image.Image]:
+    parts = max(1, workers // SCENES)
+    jobs = [(scene, part, parts, fps, plain) for scene in range(SCENES) for part in range(parts)]
+    with concurrent.futures.ProcessPoolExecutor(workers) as pool:
+        return [frame for piece in pool.map(take, jobs) for _, frame in piece]
+
+
+def clip(file: Path, workers: int, fps: int = 30) -> None:
+    ffmpeg = os.environ.get("FFMPEG") or shutil.which("ffmpeg")
+    if ffmpeg is None:
+        raise SystemExit("--clip needs ffmpeg; install it, or name one in the environment variable FFMPEG")
+    with tempfile.TemporaryDirectory() as folder:
+        for i, frame in enumerate(film(fps, workers, plain=True)):
+            frame.save(f"{folder}/{i:04d}.png", compress_level=1)
+        codec = ["-c:v", "libx264", "-crf", "20", "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
+        command = [ffmpeg, "-y", "-loglevel", "error", "-framerate", str(fps), "-i", f"{folder}/%04d.png", *codec]
+        subprocess.run([*command, str(file)], check=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fps", type=int, default=15)
     parser.add_argument("--quality", type=int, default=50)
     parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--still", type=float, nargs=2, metavar=("SCENE", "SECOND"), help="only one frame, as film.png")
+    parser.add_argument("--clip", type=Path, metavar="FILE.mp4", help="the scenes without captions, as a video")
     args = parser.parse_args()
+    if args.clip:
+        clip(args.clip, args.workers)
+        return
     ASSETS.mkdir(parents=True, exist_ok=True)
     if args.still:
         with studio() as page:
             page.evaluate(f"open_scene({int(args.still[0])})")
             image(page.evaluate(f"frame({args.still[1]})")).convert("RGB").save(ASSETS / "film.png", optimize=True)
         return
-    parts = max(1, args.workers // SCENES)
-    jobs = [(scene, part, parts, args.fps) for scene in range(SCENES) for part in range(parts)]
-    with concurrent.futures.ProcessPoolExecutor(args.workers) as pool:
-        portrait_done = pool.submit(portrait)
-        frames = [frame for piece in pool.map(take, jobs) for _, frame in piece]
-        portrait_done.result()
+    portrait()
+    frames = film(args.fps, args.workers)
     file = ASSETS / "film.webp"
     frames[0].save(file, save_all=True, append_images=frames[1:], duration=round(1000 / args.fps), loop=0,
                    quality=args.quality, method=3)  # fmt: skip

@@ -5,7 +5,7 @@
   @font-face { font-family: "Source Serif 4"; src: url(/scripts/figures/fonts/SourceSerif4-Regular.ttf); font-weight: 400 }
   @font-face { font-family: "Source Serif 4"; src: url(/scripts/figures/fonts/SourceSerif4-Semibold.ttf); font-weight: 600 }
   body { margin: 0 }
-  .stage { position: relative; width: 1200px; height: 590px }
+  .stage { position: relative }
 </style>
 <script type="importmap">
   {
@@ -20,7 +20,10 @@
   import { createStage } from "/docs/demo/stage.js";
   import { Actor, OTHER, OURS, loadLook, loadRuns } from "/docs/demo/robot.js";
 
-  const [W, H, STRIP] = [1200, 590, 84];
+  // the README film has a strip for the captions; ?plain is the bare picture in 8:5
+  const plain = new URLSearchParams(location.search).has("plain");
+  const [W, H, STRIP] = plain ? [1472, 920, 0] : [1200, 590, 84];
+  Object.assign(document.getElementById("stage").style, { width: `${W}px`, height: `${H}px` });
   const standing = { position: [4.7, -3.7, 1.75], target: [0.05, 0, 0.8] };
   const push = (angle, force) => (r) => r.angle === angle && r.force === force;
   const SCENES = [
@@ -73,6 +76,7 @@
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
     ctx.drawImage(renderer.domElement, 0, 0, W, H);
+    if (plain) return out.toDataURL("image/png").split(",")[1];
     ctx.textBaseline = "middle";
     const y = H + STRIP / 2;
     ctx.fillStyle = "rgb(255 255 255 / 0.92)";
