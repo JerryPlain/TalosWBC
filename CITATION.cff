@@ -8,8 +8,8 @@ authors:
 repository-code: "https://github.com/JerryPlain/TalosWBC"
 url: "https://jerryplain.github.io/TalosWBC/"
 license: MIT
-version: 0.1.0
-abstract: "TalosWBC makes the humanoid robot TALOS stand, squat, take pushes and walk in simulation. A whole-body quadratic program computes the joint torques, ankle, hip and step strategies keep the balance, and model predictive control plans and corrects the footsteps."
+version: 0.2.0
+abstract: "TalosWBC makes the humanoid robot TALOS balance, squat, reach, walk and take pushes in simulation, steered over ROS 2. A whole-body quadratic program computes the joint torques, ankle, hip and step strategies keep the balance, and model predictive control plans and corrects the footsteps."
 keywords:
   - "humanoid robot"
   - "whole-body control"

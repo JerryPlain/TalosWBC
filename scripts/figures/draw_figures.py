@@ -64,7 +64,7 @@ def motions() -> None:
     for letter, left, sheet, (head, lines) in zip("abc", lefts, layers, words):
         wide = tall * height * sheet.width / sheet.height / WIDTH
         axes = figure.add_axes((left, top - tall - 0.03, wide, tall))
-        axes.imshow(sheet, interpolation="lanczos")
+        axes.imshow(sheet, interpolation="hanning")
         axes.axis("off")
         title(figure, left + 0.015, 0.93, letter, head)
         for i, line in enumerate(lines):
@@ -254,7 +254,7 @@ def overview() -> None:
 
     # d: the robot
     axes = figure.add_axes((0.865, 0.24, 0.13, 0.64))
-    axes.imshow(plt.imread(ASSETS / "robot.png"), interpolation="lanczos")
+    axes.imshow(plt.imread(ASSETS / "robot.png"), interpolation="hanning")
     axes.axis("off")
 
     heads = [
@@ -324,7 +324,7 @@ def ros() -> None:
     # what a person sees
     picture = plt.imread(ASSETS / "rviz.png")[20:620, 150:560]
     axes = figure.add_axes((0.445, 0.02, 0.145, 0.145 * WIDTH / height * picture.shape[0] / picture.shape[1]))
-    axes.imshow(picture, interpolation="lanczos")
+    axes.imshow(picture, interpolation="hanning")
     axes.set(xticks=[], yticks=[])
     for spine in axes.spines.values():
         spine.set(visible=True, color=MUTED, linewidth=1.0)
