@@ -232,12 +232,12 @@ A repetition in a new environment, with another version of Python, gave all of t
 
 ```bash
 pip install -e ".[figures]"
-playwright install chromium                    # draws the robot
+playwright install chromium                           # draws the robot
 
-python scripts/figures/draw_figures.py         # docs/assets/*.png, *.pdf
-python scripts/export_demo.py pushes walks     # recordings of the robot
-python scripts/figures/render_film.py          # docs/assets/film.webp
-python -m http.server -d docs 8000             # demo page: localhost:8000
+python scripts/figures/draw_figures.py                # docs/assets/*.png, *.pdf
+python scripts/export_demo.py pushes walks shoves     # recordings of the robot
+python scripts/figures/render_film.py                 # docs/assets/film.webp
+python -m http.server -d docs 8000                    # demo page: localhost:8000
 ```
 
 Only the pictures of RViz are not made by a script: they are a recording of the screen.

@@ -14,14 +14,14 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,300..700;1,8..60,300..700&display=swap" />
     <link rel="stylesheet" href="demo/showcase.css?v=2" />
-    <link rel="stylesheet" href="demo/demo.css?v=2" />
+    <link rel="stylesheet" href="demo/demo.css?v=3" />
     <script type="importmap">
       {
         "imports": {
           "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
           "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
           "./demo/stage.js": "./demo/stage.js?v=2",
-          "./demo/robot.js": "./demo/robot.js?v=3"
+          "./demo/robot.js": "./demo/robot.js?v=4"
         }
       }
     </script>
@@ -93,15 +93,41 @@
         </p>
 
         <section class="part">
-          <h2>The same push in mid-stride</h2>
-          <p class="part__line">250 N from the front at 0.8 m/s, while one foot is in the air. <b class="other">Fixed footsteps</b> stick to the plan. <b class="ours">Free footsteps</b> are planned again 50 times a second, in place and in time.</p>
+          <h2>Push it while it walks</h2>
+          <p class="part__line">Now it is harder: one foot is always in the air. What saves the robot is its next step. The one with the <b class="ours">blue hands</b> may change that step. What the one with the <b class="other">pink hands</b> may do is <strong>up to you</strong>. Both get the same push.</p>
           <div class="stage stage--wide" id="race" data-label="Two robots walking side by side and being pushed; drag to turn">
             <p class="stage__wait">Loading the recordings</p>
+            <div class="acts acts--top">
+              <div class="seg" id="walk-from" role="group" aria-label="Where the push comes from">
+                <span>Push from</span>
+                <button type="button" data-angle="180">Front</button>
+                <button type="button" data-angle="0">Behind</button>
+                <button type="button" data-angle="270">Left</button>
+                <button type="button" data-angle="90">Right</button>
+              </div>
+            </div>
+            <div class="panel"><canvas id="walk-dial" tabindex="0" role="application" aria-label="Direction and strength of the push. Arrow keys left and right turn it, up and down change its strength."></canvas></div>
+            <div class="acts">
+              <div class="can" id="walk-can" role="group" aria-label="What the robot with the pink hands may do">
+                <span>Pink may step</span>
+                <button type="button" data-can="move" aria-pressed="false"><i></i>to another place</button>
+                <button type="button" data-can="hurry" aria-pressed="false"><i></i>earlier</button>
+              </div>
+            </div>
           </div>
           <div class="run">
-            <input type="range" id="race-time" min="0" max="11" value="0" step="any" aria-label="Time" />
+            <input type="range" id="race-time" min="0" max="6" value="0" step="any" aria-label="Time" />
             <output id="race-s">0 s</output>
           </div>
+          <div class="verdicts">
+            <p id="walk-yours" class="other"><span><b>Pink</b> <span></span></span><strong></strong><em></em></p>
+            <p id="walk-free" class="ours"><span><b>Blue</b> <span></span></span><strong></strong><em></em></p>
+          </div>
+          <p class="fine">
+            Every field of the dial is one push: its direction, and further out it is harder, from 100 to 400 N for a tenth of a second. Now chosen: <span id="walk-push"></span>.
+            <b class="other">Pink fields</b>: your robot stays up. <b class="ours">Blue fields</b>: only the other one does. Grey: both fall. The push always comes while the left
+            foot is in the air, and each one plays back its own run of the simulation, 336 in all. White outlines on the floor are the planned steps.
+          </p>
         </section>
 
         <section class="part">
@@ -189,6 +215,6 @@
         <a href="https://jerryplain.github.io/projects/">All projects</a>
       </footer>
     </div>
-    <script type="module" src="demo/app.js?v=2"></script>
+    <script type="module" src="demo/app.js?v=3"></script>
   </body>
 </html>

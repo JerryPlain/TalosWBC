@@ -4,6 +4,8 @@
     python scripts/export_demo.py pushes     # recordings of the standing robot: 12 directions, 10 forces, 3 strategies
                                              # and one robot that is pushed again and again
     python scripts/export_demo.py walks      # recordings of the walk, of the poses, and of the tour
+    python scripts/export_demo.py shoves     # recordings of the walking robot: 12 directions, 7 forces, and what the
+                                             # robot may do about its next step: nothing, move it, hurry it, both
 
 The look of the robot comes from the TALOS model in MuJoCo Menagerie (Apache-2.0), its motion from this repository. The
 links have the same names and frames in both, which the script checks.
@@ -39,6 +41,9 @@ STRATEGIES = {"ankle": ("ankle",), "hip": ("ankle", "hip"), "step": ("ankle", "h
 ANGLES = list(range(0, 360, 30))
 FORCES = [150, 200, 250, 300, 350, 400, 450, 500, 600, 700]
 EVERY = 32  # milliseconds between two frames
+
+SHOVES = [100, 150, 200, 250, 300, 350, 400]
+REFLEXES = {"plan": (False, False), "move": (True, False), "hurry": (False, True), "both": (True, True)}
 
 
 # --- the robot ---
@@ -174,12 +179,12 @@ def pack(runs: list[tuple[dict, object]], file: str) -> None:
     """All runs in one file: 16-bit numbers, one row per frame, scaled per column."""
     blob, index = bytearray(), []
     for meta, run in runs:
-        columns = {
-            k: run[k].reshape(len(run["t"]), -1) for k in ("q", "com", "dcm", "zmp", "load", *meta.pop("more", ()))
-        }
+        names = meta.pop("only", None) or ("q", "com", "dcm", "zmp", "load", *meta.pop("more", ()))
+        columns = {k: run[k].reshape(len(run["t"]), -1) for k in names}
         table = np.nan_to_num(np.hstack(list(columns.values())))
         low, span = table.min(0), np.maximum(np.ptp(table, axis=0), 1e-6)
         rows = np.round((table - low) / span * 65535).astype("<u2")
+        rows[:, 7:] &= meta.pop("mask", 0xFFFF)  # joints with fewer bits: nobody sees it, and it compresses better
         index.append(meta | {
             "at": len(blob), "frames": len(table), "fell": run.fell,
             "low": np.round(low, 5).tolist(), "span": np.round(span, 6).tolist(),
@@ -207,6 +212,21 @@ def record_walk(job):
     if push:
         meta["push"] = {"force": push.force, "angle": push.angle, "at": push.at}
     return meta, run
+
+
+def record_shove(job):
+    """A push in mid-stride, from a second before it to four and a half seconds after it."""
+    name, angle, force = job
+    move, hurry = REFLEXES[name]
+    options = {"mpc": MPCConfig(move_steps=move), "config": WalkConfig(hurry=hurry)}
+    meta, run = record_walk(("", {"push": Push(force, angle, at=1.95), "steps": 11, **options}))
+    keep = (run["t"] > 0.94) & (run["t"] < 6.46)
+    meta["push"]["at"] = round(meta["push"]["at"] - float(run["t"][keep][0]), 3)
+    run.log = {k: v[keep] for k, v in run.log.items()}
+    run.log["footsteps"] = np.round(run["footsteps"], 3)
+    return {"angle": angle, "force": force, "only": ("q", "footsteps"), "mask": 0xFFF0} | {
+        k: meta[k] for k in ("feet", "push")
+    }, run
 
 
 def record_pilot(name: str):
@@ -247,14 +267,14 @@ def export_pushes(pool) -> None:
     pack([record_pilot("barrage")], "barrage")
 
 
+def export_shoves(pool) -> None:
+    for name in REFLEXES:
+        jobs = [(name, a, f) for a in ANGLES for f in SHOVES]
+        pack(list(pool.map(record_shove, jobs)), f"walk-{name}")
+
+
 def export_walks(pool) -> None:
-    push = Push(250, 180, at=1.95)
-    fixed = {"mpc": MPCConfig(move_steps=False), "config": WalkConfig(hurry=False)}
-    jobs = [
-        ("fixed", {"push": push, "steps": 14, **fixed}),
-        ("free", {"push": push, "steps": 14}),
-        ("turn", {"steps": 22, "length": 0.3, "turn": 14.0}),
-    ]
+    jobs = [("turn", {"steps": 22, "length": 0.3, "turn": 14.0})]
     walks, pilots = pool.map(record_walk, jobs), pool.map(record_pilot, ["tour", "one-leg", "squat"])
     pack(list(walks), "walks")
     tour, *poses = pilots
@@ -264,7 +284,7 @@ def export_walks(pool) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", nargs="+", choices=["robot", "pushes", "walks"])
+    parser.add_argument("what", nargs="+", choices=["robot", "pushes", "walks", "shoves"])
     parser.add_argument("--menagerie", type=Path, help="a clone of github.com/google-deepmind/mujoco_menagerie")
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
     args = parser.parse_args()
@@ -277,6 +297,8 @@ def main() -> None:
             export_pushes(pool)
         if "walks" in args.what:
             export_walks(pool)
+        if "shoves" in args.what:
+            export_shoves(pool)
 
 
 if __name__ == "__main__":

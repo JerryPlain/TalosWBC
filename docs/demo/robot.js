@@ -304,6 +304,7 @@ export class Track {
       }
       return { x, y, now };
     });
+    if (!recording.columns.preview) return;
     this.path = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: GOLD, transparent: true, opacity: 0.95 }));
     this.path.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3 * (recording.columns.preview / 2)), 3));
     this.path.frustumCulled = false;
@@ -317,6 +318,7 @@ export class Track {
       const moved = Math.hypot(x - s.x, y - s.y); // a centimetre or two is the ordinary correction of every step
       s.now.material.opacity = 0.12 + 0.6 * Math.min(1, Math.max(0, (moved - 0.02) / 0.05));
     });
+    if (!this.path) return;
     const p = this.path.geometry.attributes.position;
     let n = 0; // a plan that cannot hold runs off to nowhere: draw its first metre
     for (; n < p.count; n++) {

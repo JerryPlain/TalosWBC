@@ -12,12 +12,19 @@ const WAYS = [
 ];
 const FORCES = [150, 200, 250, 300, 350, 400, 450, 500, 600, 700];
 const MAX = 760; // [N] at the rim of the dial
+const SHOVES = [100, 150, 200, 250, 300, 350, 400]; // while it walks
 const nearest = (list, x) => list.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
 const pushedFrom = (angle) => WAYS.filter(([a]) => Math.abs(((angle - a + 540) % 360) - 180) <= 60).map(([, words]) => words).join(" and ").replace(" and from", " and");
 
 const look = loadLook();
-stand().catch((e) => fail($("stage"), e));
-race().catch((e) => fail($("race"), e));
+const first = stand().catch((e) => fail($("stage"), e));
+// the second stage loads when it comes near, and never before the first one is there
+const near = new IntersectionObserver(([e]) => {
+  if (!e.isIntersecting) return;
+  near.disconnect();
+  first.then(walk).catch((x) => fail($("race"), x));
+}, { rootMargin: "700px" });
+near.observe($("race"));
 
 // ================================================================ act one: push it
 async function stand() {
@@ -104,100 +111,34 @@ async function stand() {
     act(e.target.dataset.move);
   });
 
-  // ---------------------------------------------------------------- the dial: which way and how hard
-  const dial = $("dial");
-  const ahead = () => Math.atan2(controls.target.y - camera.position.y, controls.target.x - camera.position.x); // up on the dial is away from the camera
-  let held = null;
-  const aim = (e) => {
-    const box = dial.getBoundingClientRect();
-    const x = e.clientX - box.left - box.width / 2;
-    const y = box.top + box.height / 2 - e.clientY;
-    const angle = ((Math.atan2(y, x) - Math.PI / 2 + ahead()) * 180) / Math.PI;
-    held = {
-      angle: (Math.round(angle / 30) * 30 + 720) % 360,
-      force: nearest(FORCES, (Math.hypot(x, y) / (box.width / 2 - 3)) * MAX),
-    };
-  };
-  dial.addEventListener("pointerdown", (e) => {
-    dial.setPointerCapture(e.pointerId);
-    take();
-    aim(e);
+  // ---------------------------------------------------------------- the dial, with the strongest push as an outline
+  const { angles, force } = strength.standing;
+  const colours = { ankle: OTHER, hip: GOLD, step: OURS };
+  const drawDial = createDial($("dial"), stage, {
+    want,
+    forces: FORCES,
+    max: MAX,
+    rings: [200, 400, 600],
+    take,
+    push: shove,
+    shown: () => say.now && !document.querySelector("#moves .is-on"),
+    paint(ctx, at) {
+      for (const [way, name] of Object.entries(NAMES)) {
+        const on = way === want.strategy;
+        ctx.beginPath();
+        angles.forEach((a, i) => ctx[i ? "lineTo" : "moveTo"](...at(a, force[name][i])));
+        ctx.closePath();
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = colours[way];
+        ctx.fillStyle = colours[way];
+        ctx.globalAlpha = on ? 0.2 : 0;
+        ctx.fill();
+        ctx.globalAlpha = on ? 1 : 0.4;
+        ctx.lineWidth = on ? 2 : 1.2;
+        ctx.stroke();
+      }
+    },
   });
-  dial.addEventListener("pointermove", (e) => held && aim(e));
-  dial.addEventListener("pointerup", () => {
-    if (!held) return;
-    Object.assign(want, held);
-    held = null;
-    shove();
-  });
-  dial.addEventListener("pointercancel", () => (held = null));
-  dial.addEventListener("keydown", (e) => {
-    const step = { ArrowLeft: [30, 0], ArrowRight: [-30, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    take();
-    want.angle = (want.angle + step[0] + 360) % 360;
-    want.force = FORCES[Math.min(FORCES.length - 1, Math.max(0, FORCES.indexOf(want.force) + step[1]))];
-    shove();
-  });
-  function drawDial() {
-    const { ctx, w } = fit(dial);
-    const c = w / 2;
-    const R = c - 3;
-    const base = ahead();
-    const at = (angle, force) => {
-      const a = (angle * Math.PI) / 180 - base + Math.PI / 2;
-      return [c + (Math.cos(a) * R * force) / MAX, c - (Math.sin(a) * R * force) / MAX];
-    };
-    ctx.strokeStyle = "rgb(255 255 255 / 0.1)";
-    for (const f of [200, 400, 600]) {
-      ctx.beginPath();
-      ctx.arc(c, c, (R * f) / MAX, 0, 7);
-      ctx.stroke();
-    }
-    const { angles, force } = strength.standing;
-    const colours = { ankle: OTHER, hip: GOLD, step: OURS };
-    for (const [way, name] of Object.entries(NAMES)) {
-      const on = way === want.strategy;
-      ctx.beginPath();
-      angles.forEach((a, i) => ctx[i ? "lineTo" : "moveTo"](...at(a, force[name][i])));
-      ctx.closePath();
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = colours[way];
-      ctx.fillStyle = colours[way];
-      ctx.globalAlpha = on ? 0.2 : 0;
-      ctx.fill();
-      ctx.globalAlpha = on ? 1 : 0.4;
-      ctx.lineWidth = on ? 2 : 1.2;
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    // the two feet, seen from above
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.rotate(base - Math.PI / 2);
-    ctx.fillStyle = "rgb(255 255 255 / 0.7)";
-    for (const y of [-7, 7]) {
-      ctx.beginPath();
-      ctx.roundRect(-8, y - 3.5, 16, 7, 3);
-      ctx.fill();
-    }
-    ctx.restore();
-    if (say.now && !document.querySelector("#moves .is-on")) {
-      const p = held ?? want;
-      const [x, y] = at(p.angle, p.force);
-      const [x0, y0] = at(p.angle, 90);
-      ctx.strokeStyle = ctx.fillStyle = "#fff";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.lineTo(x, y);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(x, y, held ? 9 : 7, 0, 7);
-      ctx.fill();
-    }
-  }
 
   // ---------------------------------------------------------------- the loop
   controls.addEventListener("start", () => $("hint").classList.add("is-done"));
@@ -230,52 +171,240 @@ async function stand() {
   });
 }
 
-// ================================================================ act two: the same push while walking
-async function race() {
+// ================================================================ act two: push it while it walks
+async function walk() {
   const box = $("race");
-  const [body, runs] = await Promise.all([look, loadRuns("walks")]);
+  const files = {};
+  const runs = (name) => (files[name] ??= loadRuns(`walk-${name}`));
+  const [body, all] = await Promise.all([look, runs("both"), runs("plan")]);
   // from the side on a wide screen; on a narrow one from ahead, down both lanes
   const narrow = box.clientWidth / box.clientHeight < 1.4;
-  const view = narrow ? { position: [6.6, -2.4, 2.4], target: [0.2, 0, 0.72], fov: 27, aspect: 0.86 } : { position: [1.9, -6.6, 2.35], target: [0.35, 0, 0.74], fov: 24, aspect: 2.2 };
-  const stage = createStage(box, { ...view, shadow: 3.4, distance: [3, 14], light: [1.2, -2.6, 5.2] });
+  const view = narrow ? { position: [7.4, -3.4, 2.9], target: [0.6, 0, 0.72], fov: 27, aspect: 0.86 } : { position: [1.5, -7.6, 2.95], target: [0.9, 0, 0.66], fov: 24, aspect: 1.9 };
+  const stage = createStage(box, { ...view, shadow: 3.6, distance: [3, 14], light: [1.2, -2.6, 5.2] });
   const { camera, controls, key } = stage;
   key.shadow.normalBias = 0.02;
-  stage.floor({ square: 0.5, radius: 9, centre: [1.5, 0] });
+  const square = 0.5;
+  const floor = stage.floor({ square, radius: 9 });
+
+  const want = { move: false, hurry: false, angle: 180, force: 250 };
+  const MAY = {
+    plan: "keeps to its plan",
+    move: "may step to another place",
+    hurry: "may step earlier",
+    both: "may step to another place, and earlier",
+  };
+  const chosen = () => (want.move ? (want.hurry ? "both" : "move") : want.hurry ? "hurry" : "plan");
   const pair = [
-    { run: runs.find((r) => r.name === "fixed"), y: -0.8, accent: OTHER },
-    { run: runs.find((r) => r.name === "free"), y: 0.8, accent: OURS },
+    { actor: new Actor(body, stage.scene, { y: -0.95, accent: OTHER, marks: false }), says: $("walk-yours") },
+    { actor: new Actor(body, stage.scene, { y: 0.95, accent: OURS, marks: false }), says: $("walk-free") },
   ];
-  for (const p of pair) {
-    p.actor = new Actor(body, stage.scene, { ...p, marks: false });
-    p.actor.play(p.run);
-  }
   const bar = $("race-time");
-  const end = Math.max(...pair.map((p) => p.run.duration));
   let t = 0;
+  let glide = 1;
   let hold = 0;
+  let end = 1;
   let playing = !reduced;
-  if (reduced) t = 3.4;
-  bar.max = end;
-  let along = 0; // the camera walks with the robot that stays up
+  let mine = false; // until the visitor takes over, a tour runs
+  let turn = 0;
+  let map = { yours: all, free: all };
+  const TOUR = [
+    { move: false, hurry: false, angle: 180, force: 250 },
+    { move: true, hurry: false, angle: 180, force: 250 },
+    { move: false, hurry: false, angle: 270, force: 200 },
+    { move: true, hurry: true, angle: 270, force: 200 },
+    { move: false, hurry: false, angle: 60, force: 250 },
+  ];
+
+  async function push() {
+    const mark = (push.latest = Symbol());
+    const name = chosen();
+    for (const b of document.querySelectorAll("#walk-can button")) b.setAttribute("aria-pressed", want[b.dataset.can]);
+    for (const b of document.querySelectorAll("#walk-from button")) b.classList.toggle("is-on", +b.dataset.angle === want.angle);
+    const [yours, free] = await Promise.all([runs(name), runs("both")]);
+    if (push.latest !== mark) return; // something else was chosen while this one was loading
+    map = { yours, free };
+    pair.forEach((p, i) => {
+      const list = i ? free : yours;
+      p.run = list.find((r) => r.angle === want.angle && r.force === want.force);
+      p.actor.play(p.run);
+      const [may, , count] = p.says.children;
+      may.lastElementChild.textContent = MAY[i ? "both" : name];
+      count.textContent = `stays up after ${list.filter((r) => !r.fell).length} of ${list.length} pushes`;
+    });
+    $("walk-push").textContent = `${want.force} N ${pushedFrom(want.angle)}`;
+    end = Math.max(...pair.map((p) => p.run.duration));
+    bar.max = end;
+    t = hold = 0;
+    glide = pair[0].actor.from ? 0 : 1;
+    if (reduced) t = pair[0].run.push.at + 1.2;
+  }
+  const take = () => (mine = true);
+  await push();
+  ["move", "hurry"].reduce((p, f) => p.then(() => runs(f)), Promise.resolve());
+
+  $("walk-can").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    take();
+    want[b.dataset.can] = !want[b.dataset.can];
+    push();
+  });
+  $("walk-from").addEventListener("click", (e) => {
+    if (!e.target.dataset.angle) return;
+    take();
+    want.angle = +e.target.dataset.angle;
+    push();
+  });
+
+  // ---------------------------------------------------------------- the dial, one field for each push
+  const field = (ctx, at, angle, force, colour, alpha) => {
+    const i = SHOVES.indexOf(force);
+    const [r0, r1] = [force - (i ? 23 : 48), force + 23];
+    ctx.beginPath();
+    for (let a = -13.5; a <= 13.5; a += 4.5) ctx.lineTo(...at(angle + a, r1));
+    for (let a = 13.5; a >= -13.5; a -= 4.5) ctx.lineTo(...at(angle + a, r0));
+    ctx.closePath();
+    ctx.fillStyle = colour;
+    ctx.globalAlpha = alpha;
+    ctx.fill();
+  };
+  const drawDial = createDial($("walk-dial"), stage, {
+    want,
+    forces: SHOVES,
+    max: 430,
+    rings: [],
+    take,
+    push,
+    paint(ctx, at) {
+      map.free.forEach((r, i) => {
+        const yours = !map.yours[i].fell;
+        if (yours) field(ctx, at, r.angle, r.force, OTHER, 0.85);
+        else field(ctx, at, r.angle, r.force, r.fell ? "#ffffff" : OURS, r.fell ? 0.07 : 0.5);
+      });
+    },
+  });
+
   bar.addEventListener("input", () => {
+    take();
     t = +bar.value;
+    glide = 1;
     playing = false;
   });
   bar.addEventListener("change", () => (playing = !reduced));
-  window.race = { seek: (x) => ((t = x), (playing = false)) };
+  window.race = { set: (w) => (take(), Object.assign(want, w), push()), seek: (x) => ((t = x), (glide = 1), (playing = false)) };
+  const went = [0, 0]; // the camera stays between the two
   stage.run((dt) => {
-    if (playing) {
-      if (t >= end) {
-        hold += dt;
-        if (hold > 1.6) t = hold = 0;
-      } else t = Math.min(end, t + dt);
+    const { at } = pair[0].run.push;
+    if (playing && glide < 1) glide = Math.min(1, glide + dt / 0.4);
+    else if (playing && t < end) t = Math.min(end, t + dt * (t > at - 0.08 && t < at + 0.55 ? 0.4 : 1)); // slow while it matters
+    else if (playing && (hold += dt) > (pair.some((p) => p.run.fell) ? 0.9 : 0.1)) {
+      if (!mine) Object.assign(want, TOUR[++turn % TOUR.length]);
+      hold = -9; // until the next recording is there
+      push();
     }
     bar.value = t;
     bar.style.setProperty("--at", `${(100 * t) / end}%`);
-    const [, free] = pair.map((p) => p.actor.show(Math.min(t, p.run.duration)));
-    const step = 0.85 * free.com[0] - along;
-    along += step;
-    for (const p of [controls.target, camera.position, key.position, key.target.position]) p.x += step;
     $("race-s").textContent = `${t.toFixed(1)} s`;
+    const goal = [0, 0];
+    for (const p of pair) {
+      const s = Math.min(t, p.run.duration);
+      p.actor.show(s, glide);
+      goal[0] += p.actor.last[0] / 2;
+      goal[1] += p.actor.last[1] * 0.4;
+      const down = p.run.fell && p.actor.last[2] < 0.55 && t > at;
+      const word = p.says.children[1];
+      word.textContent = down ? "It falls" : t < at ? "It walks" : !p.run.fell && t > at + 2 ? "It stays up" : "Pushed";
+      word.classList.toggle("is-down", down);
+    }
+    const [dx, dy] = goal.map((g, i) => (g - went[i]) * (playing ? Math.min(1, dt * 6) : 1));
+    went[0] += dx;
+    went[1] += dy;
+    for (const p of [controls.target, camera.position, key.position, key.target.position]) {
+      p.x += dx;
+      p.y += dy;
+    }
+    floor.position.x = Math.round(went[0] / (2 * square)) * 2 * square;
+    drawDial();
   });
+}
+
+// ================================================================ the dial: which way and how hard
+/** Aim with the mouse, a finger or the arrow keys. `paint` draws what is known about the pushes underneath. */
+function createDial(dial, { camera, controls }, { want, forces, max, rings, take, push, paint, shown = () => true }) {
+  const ahead = () => Math.atan2(controls.target.y - camera.position.y, controls.target.x - camera.position.x); // up on the dial is away from the camera
+  let held = null;
+  const aim = (e) => {
+    const box = dial.getBoundingClientRect();
+    const x = e.clientX - box.left - box.width / 2;
+    const y = box.top + box.height / 2 - e.clientY;
+    const angle = ((Math.atan2(y, x) - Math.PI / 2 + ahead()) * 180) / Math.PI;
+    held = {
+      angle: (Math.round(angle / 30) * 30 + 720) % 360,
+      force: nearest(forces, (Math.hypot(x, y) / (box.width / 2 - 3)) * max),
+    };
+  };
+  dial.addEventListener("pointerdown", (e) => {
+    dial.setPointerCapture(e.pointerId);
+    take();
+    aim(e);
+  });
+  dial.addEventListener("pointermove", (e) => held && aim(e));
+  dial.addEventListener("pointerup", () => {
+    if (!held) return;
+    Object.assign(want, held);
+    held = null;
+    push();
+  });
+  dial.addEventListener("pointercancel", () => (held = null));
+  dial.addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: [30, 0], ArrowRight: [-30, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    take();
+    want.angle = (want.angle + step[0] + 360) % 360;
+    want.force = forces[Math.min(forces.length - 1, Math.max(0, forces.indexOf(want.force) + step[1]))];
+    push();
+  });
+  return () => {
+    const { ctx, w } = fit(dial);
+    const c = w / 2;
+    const R = c - 3;
+    const base = ahead();
+    const at = (angle, force) => {
+      const a = (angle * Math.PI) / 180 - base + Math.PI / 2;
+      return [c + (Math.cos(a) * R * force) / max, c - (Math.sin(a) * R * force) / max];
+    };
+    ctx.strokeStyle = "rgb(255 255 255 / 0.1)";
+    for (const f of rings) {
+      ctx.beginPath();
+      ctx.arc(c, c, (R * f) / max, 0, 7);
+      ctx.stroke();
+    }
+    paint(ctx, at);
+    ctx.globalAlpha = 1;
+    // the two feet, seen from above
+    ctx.save();
+    ctx.translate(c, c);
+    ctx.rotate(base - Math.PI / 2);
+    ctx.fillStyle = "rgb(255 255 255 / 0.7)";
+    for (const y of [-7, 7]) {
+      ctx.beginPath();
+      ctx.roundRect(-8, y - 3.5, 16, 7, 3);
+      ctx.fill();
+    }
+    ctx.restore();
+    if (!shown()) return;
+    const p = held ?? want;
+    const [x, y] = at(p.angle, p.force);
+    const [x0, y0] = at(p.angle, (90 * max) / MAX);
+    ctx.strokeStyle = ctx.fillStyle = "#fff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, held ? 9 : 7, 0, 7);
+    ctx.fill();
+  };
 }
