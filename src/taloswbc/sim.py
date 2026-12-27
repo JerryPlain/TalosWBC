@@ -32,10 +32,11 @@ class Contact:
 
 
 class Simulator:
-    def __init__(self, talos: Talos | None = None, dt: float = 1e-3, friction: float = 0.8, gui: bool = False):
+    def __init__(self, talos: Talos | None = None, dt: float = 1e-3, friction: float = 0.8, gui: bool = False,
+                 load: float = 0.0):  # fmt: skip
         self.talos = talos or load_talos()
         self.dt = dt
-        self.time = 0.0
+        self.steps = 0
         with quiet():
             self.pb = BulletClient(pb.GUI if gui else pb.DIRECT)
         self.pb.setGravity(0, 0, -9.81)
@@ -56,6 +57,9 @@ class Simulator:
             self.pb.changeDynamics(
                 self.body, link, linearDamping=0, angularDamping=0, jointDamping=0, lateralFriction=1.0
             )
+        if load:  # a mass on the chest that is not in the model
+            mass = self.pb.getDynamicsInfo(self.body, self.torso)[0]
+            self.pb.changeDynamics(self.body, self.torso, mass=mass + load)
         # PyBullet starts with a motor in every joint that holds it still. Switch them off.
         n = len(self.joints)
         self.pb.setJointMotorControlArray(self.body, self.joints, pb.VELOCITY_CONTROL, forces=np.zeros(n))
@@ -68,6 +72,11 @@ class Simulator:
     def close(self) -> None:
         self.pb.disconnect()
 
+    @property
+    def time(self) -> float:
+        """Counted, not summed up, so that the same moment is the same number everywhere [s]."""
+        return round(self.steps * self.dt, 9)
+
     # --- state ---
 
     def reset(self, q: np.ndarray) -> None:
@@ -78,7 +87,7 @@ class Simulator:
         self.pb.resetBaseVelocity(self.body, [0, 0, 0], [0, 0, 0])
         for joint, angle in zip(self.joints, q[7:]):
             self.pb.resetJointState(self.body, joint, angle, 0.0)
-        self.time = 0.0
+        self.steps = 0
 
     def state(self) -> tuple[np.ndarray, np.ndarray]:
         com, quat = self.pb.getBasePositionAndOrientation(self.body)
@@ -103,8 +112,9 @@ class Simulator:
             force, moment = np.zeros(3), np.zeros(3)
             for c in self.pb.getContactPoints(self.body, self.floor, linkIndexA=link):
                 f = c[9] * np.array(c[7]) + c[10] * np.array(c[11]) + c[12] * np.array(c[13])
+                (x, y, z), (fx, fy, fz) = c[5], f
                 force += f
-                moment += np.cross(c[5], f)
+                moment += (y * fz - z * fy, z * fx - x * fz, x * fy - y * fx)
             out[side] = Contact(force, moment)
         return out
 
@@ -112,7 +122,7 @@ class Simulator:
         """The pelvis is far too low, or leans by more than 60 degrees."""
         position, quat = self.pb.getBasePositionAndOrientation(self.body)
         up = self.pb.getMatrixFromQuaternion(quat)[8]
-        return position[2] < 0.65 or up < 0.5
+        return position[2] < 0.5 or up < 0.5
 
     # --- action ---
 
@@ -120,11 +130,28 @@ class Simulator:
         """Advance one time step. ``push`` is a force [N] in the world frame on the middle of the torso."""
         torque = np.clip(torque, -self.effort, self.effort)
         self.pb.setJointMotorControlArray(self.body, self.joints, pb.TORQUE_CONTROL, forces=torque)
+        self._advance(push)
+
+    def follow(self, position: np.ndarray, velocity: np.ndarray, push: np.ndarray | None = None,
+               limit: np.ndarray | None = None) -> np.ndarray:  # fmt: skip
+        """The same for joints that follow a position. Returns the torques it took; ``limit`` replaces the usual."""
+        limit = self.effort if limit is None else limit
+        target = {"targetPositions": position, "targetVelocities": velocity, "forces": limit}
+        self.pb.setJointMotorControlArray(self.body, self.joints, pb.POSITION_CONTROL, **target)
+        self._advance(push)
+        return np.array([state[3] for state in self.pb.getJointStates(self.body, self.joints)])
+
+    def release(self) -> None:
+        """Switch off the motors of `follow`."""
+        still = np.zeros(len(self.joints))
+        self.pb.setJointMotorControlArray(self.body, self.joints, pb.VELOCITY_CONTROL, forces=still)
+
+    def _advance(self, push: np.ndarray | None) -> None:
         if push is not None:
             point = self.pb.getLinkState(self.body, self.torso)[0]
             self.pb.applyExternalForce(self.body, self.torso, push, point, pb.WORLD_FRAME)
         self.pb.stepSimulation()
-        self.time += self.dt
+        self.steps += 1
 
 
 def _quaternion(rot: np.ndarray) -> np.ndarray:

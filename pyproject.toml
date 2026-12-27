@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "taloswbc"
-version = "0.1.0"
+version = "0.2.0"
 description = "Whole-body control, push recovery and MPC walking for the humanoid robot TALOS, in simulation."
 readme = "README.md"
 license = "MIT"
@@ -22,7 +22,7 @@ dependencies = [
 
 [project.optional-dependencies]
 figures = ["matplotlib>=3.8", "pillow>=10", "playwright>=1.45"]
-dev = ["pytest>=8", "ruff>=0.5"]
+dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.5"]
 
 [project.scripts]
 taloswbc = "taloswbc.cli:main"
@@ -41,7 +41,7 @@ pythonpath = ["src"]
 [tool.ruff]
 line-length = 120
 target-version = "py310"
-src = ["src", "scripts"]
+src = ["src", "scripts", "ros2/taloswbc_ros"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]

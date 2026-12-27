@@ -36,9 +36,9 @@ class MPCConfig:
     sole_margin: float = 0.8  # share of the sole that the ZMP may use
     move_steps: bool = True
     freeze: float = 0.10  # the foot in the air keeps its target for the last moment before it lands [s]
-    max_length: float = 0.60  # how far a foot may land from the other one [m]
+    max_length: float = 0.75  # how far a foot may land from the other one [m]
     min_width: float = 0.14
-    max_width: float = 0.50
+    max_width: float = 0.55
 
 
 @dataclass
@@ -66,10 +66,10 @@ class WalkingMPC:
         dt = 0.02
         a = np.exp(-self.omega * dt)
         until = min(schedule.end, t + 3.0)  # what comes later than that has died out
-        xi = schedule.weights(until) @ positions
-        for s in np.arange(until - dt / 2, t, -dt):
-            xi = a * xi + (1 - a) * (schedule.weights(s) @ positions)
-        return xi
+        times = np.arange(until - dt / 2, t, -dt)
+        fading = a ** np.arange(len(times), -1, -1.0)
+        zmp = schedule.weights(np.append(until, times)) @ positions
+        return np.append(1.0, np.full(len(times), 1 - a)) * fading @ zmp
 
     def solve(self, t: float, dcm: np.ndarray, feet: list[Footstep], schedule: Schedule, moved: np.ndarray) -> Plan:
         """Plan from the measured ``dcm``. ``moved`` holds how far each footstep has been moved so far.
@@ -79,7 +79,7 @@ class WalkingMPC:
         """
         c, n, g = self.config, self.config.knots, self.growth
         times = t + (np.arange(n) + 0.5) * c.dt
-        W = np.array([schedule.weights(s) for s in times])
+        W = schedule.weights(times)
         free = self._open_steps(t, schedule, times[-1])
         m = len(free)
 

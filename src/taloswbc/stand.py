@@ -11,7 +11,7 @@ from taloswbc.balance import GRAVITY, convex_hull, dcm, margin, omega, project
 from taloswbc.footsteps import Footstep, Timing, other, walk
 from taloswbc.model import SIDES
 from taloswbc.swing import Quintic
-from taloswbc.walk import Walker
+from taloswbc.walk import Walker, yaw
 from taloswbc.wbc import Command, WholeBodyController
 
 STRATEGIES = ("ankle", "hip", "step")
@@ -50,15 +50,21 @@ class Stander:
         self.wbc = wbc
         self.strategies = tuple(strategies)
         self.config = config or StandConfig()
-        self.goal = wbc.com[:2]
-        self.height = float(wbc.com[2])
-        self.omega = omega(self.height)
+        self.home = np.mean([wbc.foot(s).translation[:2] for s in SIDES], axis=0)  # the middle between the feet
+        self.goal = self.home.copy()
+        self.height = np.array([wbc.com[2], 0.0, 0.0])  # of the centre of mass, with its velocity and acceleration
         self.stand_on(SIDES)
         self.zmp = self.goal.copy()
         self.walker: Walker | None = None  # takes over once the robot steps
         self._throwing = False
+        self.heading = float(np.mean(np.unwrap([yaw(wbc.foot(s).rotation) for s in SIDES])))
+        wbc.set_heading(self.heading)
         self._lean: np.ndarray | None = None  # what the body holds after a swing of the hips
-        self._last = 0.0
+        self._last: float | None = None
+
+    @property
+    def omega(self) -> float:
+        return omega(self.height[0])
 
     def stand_on(self, sides) -> None:
         """Which feet carry the robot."""
@@ -72,7 +78,7 @@ class Stander:
         if self.walker is not None:
             return self.walker.update(t, q, v, touching)
         self.wbc.observe(q, v)
-        dt, self._last = t - self._last, t
+        dt, self._last = 0.0 if self._last is None else t - self._last, t
         xi = dcm(self.wbc.com, self.wbc.com_velocity)
         if "step" in self.strategies and margin(xi, self.support) < self.config.step_margin:
             self.wbc.spend_momentum(None)
@@ -94,7 +100,8 @@ class Stander:
             self._come_back(reach, dt)
         com, velocity = self.wbc.com, self.wbc.com_velocity
         acceleration = self.omega**2 * (com[:2] - push_from)
-        self.wbc.set_com([*com[:2], self.height], [*velocity[:2], 0.0], [*acceleration, 0.0])
+        z, dz, ddz = self.height
+        self.wbc.set_com([*com[:2], z], [*velocity[:2], dz], [*acceleration, ddz])
         return self.wbc.update(t, q, v)
 
     # --- hip ---
@@ -120,7 +127,7 @@ class Stander:
         size = float(np.linalg.norm(self._lean))
         if reach == 0.0:
             self._lean = self._lean * max(0.0, 1.0 - self.config.hip_return * dt / max(size, 1e-9))
-        self.wbc.set_heading(0.0, self._lean)
+        self.wbc.set_heading(self.heading, self._lean)
         if size < 1e-3:
             self._lean, self._throwing = None, False
 
@@ -137,40 +144,61 @@ class Stander:
 
 
 class OneLeg(Stander):
-    """Shift the weight onto one foot, then lift the other one and hold it up."""
+    """Shift the weight onto one foot, lift the other one, and hold it up until `put_down`."""
 
-    def __init__(self, wbc: WholeBodyController, side: str = "left", lift: float = 0.15, shift: float = 1.5):
+    def __init__(self, wbc: WholeBodyController, side: str = "left", lift: float = 0.15, shift: float = 1.2,
+                 start: float = 0.0):  # fmt: skip
         super().__init__(wbc, ("ankle",))
         self.side, self.free = side, other(side)
-        self.shift = shift
-        rest = np.zeros(3)
-        start = np.append(self.goal, 0.0)
-        end = np.append(wbc.foot(side).translation[:2], 0.0)
-        self._path = Quintic((start, rest, rest), (end, rest, rest), shift)
-        self._down = wbc.foot(self.free).copy()
-        self._up = Quintic((rest[:1], rest[:1], rest[:1]), ([lift], rest[:1], rest[:1]), 1.0)
+        self.shift, self.lift = shift, lift
+        self.done = False
+        self._floor = wbc.foot(self.free).copy()
+        self._weight = _line(self.goal, wbc.foot(side).translation[:2], shift)
+        self._foot = _line([0.0], [lift], 1.0)
+        self._begin = start  # of the part that is going on
+        self._part = "shift"
+
+    def put_down(self) -> None:
+        """Back to both feet, as soon as the foot is up."""
+        if self._part == "up":
+            self._part = "ready"
 
     def update(self, t: float, q: np.ndarray, v: np.ndarray, touching: dict[str, bool] | None = None) -> Command:
-        position, velocity, _ = self._path(t)
-        self.goal = position[:2] + velocity[:2] / self.omega
-        if t > self.shift + 0.3:
-            if self.wbc.in_contact[self.free]:
-                self.wbc.remove_contact(self.free)
-                self.stand_on([self.side])
-            z, dz, ddz = (float(x[0]) for x in self._up(t - self.shift - 0.3))
-            pose = pin.SE3(self._down.rotation, self._down.translation + [0.0, 0.0, z])
+        since = t - self._begin
+        if self._part == "shift" and since > self.shift + 0.2:
+            self._next("lift", t)
+            self.wbc.observe(q, v)
+            self.wbc.remove_contact(self.free)
+            self.stand_on([self.side])
+        elif self._part == "lift" and since > 1.0:
+            self._next("up", t)
+        elif self._part == "ready":
+            self._foot = _line([self.lift], [0.0], 1.0)
+            self._next("lower", t)
+        elif self._part == "lower" and (since > 1.05 or since > 0.8 and (touching or {}).get(self.free)):
+            self._next("back", t)
+            self.wbc.observe(q, v)
+            self.wbc.add_contact(self.free)
+            self.stand_on(SIDES)
+            self._weight = _line(self.goal, self.home, self.shift)
+        elif self._part == "back" and since > self.shift:
+            self.done = True
+
+        since = t - self._begin
+        if self._part in ("shift", "back"):
+            position, velocity, _ = self._weight(since)
+            self.goal = position + velocity / self.omega
+        else:
+            z, dz, ddz = (float(x[0]) for x in self._foot(since if self._part in ("lift", "lower") else 1.0))
+            pose = pin.SE3(self._floor.rotation, self._floor.translation + [0.0, 0.0, z])
             self.wbc.set_foot(self.free, pose, [0, 0, dz, 0, 0, 0], [0, 0, ddz, 0, 0, 0])
         return super().update(t, q, v, touching)
 
+    def _next(self, part: str, t: float) -> None:
+        self._part, self._begin = part, t
 
-class Squat(Stander):
-    """Move the centre of mass up and down over the same point."""
 
-    def __init__(self, wbc: WholeBodyController, depth: float = 0.18, period: float = 3.0):
-        super().__init__(wbc, ("ankle",))
-        self.top, self.depth, self.rate = self.height, depth, 2 * np.pi / period
-
-    def update(self, t: float, q: np.ndarray, v: np.ndarray, touching: dict[str, bool] | None = None) -> Command:
-        self.height = self.top - self.depth * (1 - np.cos(self.rate * t)) / 2
-        self.omega = omega(self.height)
-        return super().update(t, q, v, touching)
+def _line(start, end, duration: float) -> Quintic:
+    """From rest to rest."""
+    still = np.zeros(len(start))
+    return Quintic((start, still, still), (end, still, still), duration)

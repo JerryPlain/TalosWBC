@@ -5,12 +5,14 @@ import pinocchio as pin
 import pytest
 
 from taloswbc import balance
-from taloswbc.footsteps import Schedule, Timing, walk
+from taloswbc.footsteps import Footstep, Route, Schedule, Timing, walk
 from taloswbc.model import Sole
 from taloswbc.mpc import MPCConfig, WalkingMPC
-from taloswbc.swing import Quintic, SwingFoot
+from taloswbc.swing import Quintic, Smooth, SwingFoot
 
-HEIGHT = 0.85
+HEIGHT = 0.84
+TIMES = (0.9, 1.45, 2.35)  # at different moments of a step
+LIFTED = 1.35  # a foot has just left the floor
 
 
 @pytest.fixture
@@ -77,7 +79,7 @@ def test_the_weight_is_always_carried(feet):
         assert w.sum() == pytest.approx(1.0)
         swing = schedule.phase(t).swing
         assert swing is None or w[swing] == 0.0
-    jumps = np.abs(np.diff([schedule.weights(t) for t in np.arange(0, schedule.end, 0.001)], axis=0))
+    jumps = np.abs(np.diff(schedule.weights(np.arange(0, schedule.end, 0.001)), axis=0))
     assert jumps.max() < 0.02
 
 
@@ -91,7 +93,60 @@ def test_landing_sooner_moves_everything_after_it(feet):
     assert schedule.phases[3] is now
 
 
-# --- swing foot ---
+def steps_of(route, count):
+    """The first ``count`` steps that a robot makes when it walks along a route."""
+    feet = [Footstep("left", np.array([0.0, 0.085])), Footstep("right", np.array([0.0, -0.085]))]
+    while len(feet) < count + 2:
+        plan = route.ahead(feet[-2], feet[-1])
+        if len(plan) == 2:
+            break
+        feet.append(plan[2])
+    return feet
+
+
+@pytest.mark.parametrize("speed", [(0.8, 0, 0), (-0.4, 0, 0), (0, 0.15, 0), (0, -0.15, 0), (0.6, 0, 0.6), (0, 0, -1.0)])
+def test_a_route_keeps_the_speed_and_the_feet_apart(speed):
+    route = Route(0.17, Timing())
+    route.wanted = np.array(speed)
+    feet = steps_of(route, 24)
+    period = route.timing.single + route.timing.double
+    a, b = feet[-3], feet[-1]  # one stride
+    turn = (b.yaw - a.yaw) / 2
+    ahead, left = a.rotation.T @ (b.position - a.position) / (2 * period)
+    assert turn / period == pytest.approx(speed[2])
+    if not speed[2]:
+        assert (ahead, left) == pytest.approx(speed[:2])
+    for a, b in zip(feet[1:], feet[2:]):
+        aside = (b.position - a.position) @ a.rotation[:, 1]
+        assert aside * (1 if b.side == "left" else -1) > 0.10
+
+
+def test_a_route_always_ends_at_rest():
+    route = Route(0.17, Timing())
+    route.wanted = np.array([0.8, 0.0, 0.0])
+    before, last = steps_of(route, 7)[-2:]
+    plan = route.ahead(before, last)
+    assert plan[-1].position[0] == pytest.approx(plan[-2].position[0])
+    route.wanted = np.zeros(3)
+    for _ in range(9):
+        plan = route.ahead(before, last)
+        if len(plan) == 2:
+            break
+        before, last = plan[1:3]
+    assert len(plan) == 2
+    assert last.position[0] == pytest.approx(before.position[0])
+
+
+# --- swing foot, hands ---
+
+
+def test_smooth_gets_there_within_its_limits():
+    point, goal, dt = Smooth([0.0, 0.0], 12.0, speed=0.8, acceleration=6.0), np.array([0.6, -0.3]), 1e-3
+    path = [point.follow(goal, dt) for _ in range(2000)]
+    assert max(np.linalg.norm(v) for _, v, _ in path) <= 0.8 + 1e-9
+    assert max(np.linalg.norm(a) for _, _, a in path) <= 6.0 + 1e-9
+    np.testing.assert_allclose(point.value, goal, atol=1e-4)
+    assert max(np.linalg.norm(p) for p, _, _ in path) < np.linalg.norm(goal) + 1e-3  # and does not shoot past it
 
 
 def test_quintic_meets_both_ends():
@@ -122,7 +177,7 @@ def planner(feet):
 
 def test_nothing_moves_when_all_goes_to_plan(feet, planner):
     mpc, schedule, still = planner
-    for t in (1.0, 1.7, 2.45):
+    for t in TIMES:
         plan = mpc.solve(t, mpc.reference(feet, schedule, t), feet, schedule, still)
         assert np.abs(plan.offsets).max() < 0.01
 
@@ -130,20 +185,18 @@ def test_nothing_moves_when_all_goes_to_plan(feet, planner):
 @pytest.mark.parametrize("push", [(0.06, 0.0), (-0.06, 0.0), (0.0, 0.05), (0.0, -0.05)])
 def test_the_next_step_goes_to_where_the_robot_falls(feet, planner, push):
     mpc, schedule, still = planner
-    t = 1.6  # a foot has just left the floor
     push = np.array(push)
-    plan = mpc.solve(t, mpc.reference(feet, schedule, t) + push, feet, schedule, still)
-    j = schedule.phase(t).swing
+    plan = mpc.solve(LIFTED, mpc.reference(feet, schedule, LIFTED) + push, feet, schedule, still)
+    j = schedule.phase(LIFTED).swing
     assert plan.offsets[j] @ push > 0
     assert np.all(plan.offsets[:j] == 0)
 
 
 def test_the_zmp_stays_in_the_soles(feet, planner):
     mpc, schedule, still = planner
-    t = 1.6
-    plan = mpc.solve(t, mpc.reference(feet, schedule, t) + [0.1, 0.08], feet, schedule, still)
-    times = t + (np.arange(len(plan.zmp)) + 0.5) * mpc.config.dt
-    middle = np.array([schedule.weights(s) for s in times]) @ (np.array([f.position for f in feet]) + plan.offsets)
+    plan = mpc.solve(LIFTED, mpc.reference(feet, schedule, LIFTED) + [0.1, 0.08], feet, schedule, still)
+    times = LIFTED + (np.arange(len(plan.zmp)) + 0.5) * mpc.config.dt
+    middle = schedule.weights(times) @ (np.array([f.position for f in feet]) + plan.offsets)
     limit = mpc.config.sole_margin * np.array([mpc.sole.front, mpc.sole.half_width])
     assert np.all(np.abs(plan.zmp - middle) <= limit + 1e-3)
 
@@ -151,5 +204,5 @@ def test_the_zmp_stays_in_the_soles(feet, planner):
 def test_fixed_steps_stay_fixed(feet):
     mpc = WalkingMPC(Sole(), HEIGHT, MPCConfig(move_steps=False))
     schedule = Schedule(len(feet), Timing())
-    plan = mpc.solve(1.6, mpc.reference(feet, schedule, 1.6) + 0.05, feet, schedule, np.zeros((len(feet), 2)))
+    plan = mpc.solve(LIFTED, mpc.reference(feet, schedule, LIFTED) + 0.05, feet, schedule, np.zeros((len(feet), 2)))
     assert np.all(plan.offsets == 0)

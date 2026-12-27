@@ -69,6 +69,11 @@ class Talos:
     def sole_frame(side: str) -> str:
         return f"{side}_sole_link"
 
+    @staticmethod
+    def hand_frame(side: str) -> str:
+        """The palm, where the gripper is mounted."""
+        return f"gripper_{side}_base_link"
+
 
 def _source() -> Path:
     for f in files("example-robot-data") or []:

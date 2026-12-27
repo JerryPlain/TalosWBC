@@ -2,7 +2,7 @@
 
     python scripts/export_demo.py robot --menagerie path/to/mujoco_menagerie
     python scripts/export_demo.py pushes     # recordings of the standing robot: 12 directions, 10 forces, 3 strategies
-    python scripts/export_demo.py walks      # recordings of the walk
+    python scripts/export_demo.py walks      # recordings of the walk, of the poses, and of the tour
 
 The look of the robot comes from the TALOS model in MuJoCo Menagerie (Apache-2.0), its motion from this repository. The
 links have the same names and frames in both, which the script checks.
@@ -166,6 +166,9 @@ def check_links(links: list[dict]) -> None:
 # --- recordings ---
 
 
+HELD = ("ahead", "hand_busy")  # what jumps: the page must not blend two frames of these
+
+
 def pack(runs: list[tuple[dict, object]], file: str) -> None:
     """All runs in one file: 16-bit numbers, one row per frame, scaled per column."""
     blob, index = bytearray(), []
@@ -205,9 +208,27 @@ def record_walk(job):
     return meta, run
 
 
-def record_pose(name: str):
-    run = experiments.one_leg(every=EVERY) if name == "one-leg" else experiments.squat(every=EVERY)
-    return {"name": name}, run
+def record_pilot(name: str):
+    """One of the runs with a pilot, together with the footprints it leaves: when, where, which way."""
+    run = {"tour": experiments.tour, "one-leg": experiments.one_leg, "squat": experiments.squat}[name](every=EVERY)
+    run.log["ahead"][:, :, 0] = np.isfinite(run["ahead"][:, :, 0])
+    push = np.flatnonzero(np.any(run["push"], axis=1))
+    meta = {"name": name, "more": ("hand", "hand_busy", "ahead", "preview"), "held": HELD, "prints": prints(run)}
+    if len(push):
+        x, y, _ = run["push"][push[0]]
+        at = round(float(run["t"][push[0]]), 3)
+        meta["push"] = {"force": round(float(np.hypot(x, y))), "angle": float(np.degrees(np.arctan2(y, x))), "at": at}
+    return meta, run
+
+
+def prints(run) -> list[list[float]]:
+    found = []
+    for k in range(1, len(run["t"])):
+        for side in range(2):
+            if run["swing"][k - 1, side] and not run["swing"][k, side]:
+                x, y, _ = run["foot"][k, side]
+                found.append([float(run["t"][k]), x, y, run["yaw"][k, side]])
+    return np.round(found, 4).tolist()
 
 
 def export_pushes(pool) -> None:
@@ -217,15 +238,18 @@ def export_pushes(pool) -> None:
 
 
 def export_walks(pool) -> None:
-    push = Push(250, 180, at=2.35)
+    push = Push(250, 180, at=1.95)
     fixed = {"mpc": MPCConfig(move_steps=False), "config": WalkConfig(hurry=False)}
     jobs = [
-        ("fixed", {"push": push, "steps": 12, **fixed}),
-        ("free", {"push": push, "steps": 12}),
-        ("turn", {"steps": 16, "length": 0.25, "turn": 14.0}),
+        ("fixed", {"push": push, "steps": 14, **fixed}),
+        ("free", {"push": push, "steps": 14}),
+        ("turn", {"steps": 22, "length": 0.3, "turn": 14.0}),
     ]
-    pack(list(pool.map(record_walk, jobs)), "walks")
-    pack(list(pool.map(record_pose, ["one-leg", "squat"])), "poses")
+    walks, pilots = pool.map(record_walk, jobs), pool.map(record_pilot, ["tour", "one-leg", "squat"])
+    pack(list(walks), "walks")
+    tour, *poses = pilots
+    pack(poses, "poses")
+    pack([tour], "tour")
 
 
 def main() -> None:

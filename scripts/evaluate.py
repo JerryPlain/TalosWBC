@@ -3,6 +3,8 @@
     python scripts/evaluate.py standing     # the strongest push the robot survives, by direction and strategy
     python scripts/evaluate.py walking      # pushes at every moment of a step, with fixed and with free footsteps
     python scripts/evaluate.py nominal      # accuracy and speed without a push
+    python scripts/evaluate.py interfaces   # the same pushes when the joints take positions in place of torques
+    python scripts/evaluate.py reality      # how much delay, noise, ... the walk bears
 
 Every run is a simulation of its own, and they are spread over ``--jobs`` processes.
 """
@@ -24,6 +26,7 @@ import numpy as np
 from taloswbc import experiments
 from taloswbc.experiments import Push
 from taloswbc.mpc import MPCConfig
+from taloswbc.reality import Reality
 from taloswbc.walk import WalkConfig
 
 OUT = Path(__file__).resolve().parent.parent / "docs" / "data" / "results.json"
@@ -39,16 +42,25 @@ WALKING = {
 }
 WALK_FORCES = [100, 150, 200, 250, 300, 350, 400]
 WALK_ANGLES = np.arange(0, 360, 45)
-LIFT_OFF = 2.30  # the third foot leaves the floor; from here a step takes 0.75 s
-MOMENTS = [0.05, 0.20, 0.35, 0.50, 0.65]
+LIFT_OFF = 1.80  # the third foot leaves the floor; from here a step takes 0.5 s
+MOMENTS = [0.03, 0.13, 0.23, 0.33, 0.43]
+
+INTERFACES = ["torque", "position", "position, no limit"]
+REALITY = {
+    "delay": [0.002, 0.004, 0.006, 0.008, 0.010, 0.012, 0.015, 0.020],
+    "weak": [0.02, 0.04, 0.06, 0.08, 0.10, 0.12, 0.15, 0.20],
+    "load": [2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 15.0, 20.0, 25.0],
+    "noise": [0.005, 0.01, 0.02, 0.03, 0.04, 0.05, 0.07, 0.10],
+    "floor": [0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.15, 0.1],
+}
 
 
 def strongest_push(job) -> float:
     """Raise the force until the robot falls. The answer is the last force before the first fall."""
-    name, angle = job
+    name, angle, interface = job
     force = 100.0
     while force < 1000:
-        run = experiments.stand(Push(force, angle), STANDING[name], duration=4.0, every=50)
+        run = experiments.stand(Push(force, angle), STANDING[name], duration=4.0, every=50, interface=interface)
         if run.fell or np.linalg.norm(run["com_velocity"][-1]) > 0.2:
             return force - RESOLUTION
         force += RESOLUTION
@@ -65,14 +77,25 @@ def survives(job) -> bool:
     return not run.fell
 
 
+def deviation(job) -> float | None:
+    """How far the footsteps of a walk are from the plan at most [m]; ``None`` if the robot falls."""
+    name, value = job
+    run = experiments.walking(steps=12, reality=Reality(**{name: value}), every=50)
+    return None if run.fell else max(_error(run))
+
+
+def _error(run) -> list[float]:
+    return [float(np.linalg.norm(a.position - b.position)) for a, b in zip(run.footsteps[2:], run.landed[2:])]
+
+
 def nominal(job) -> dict:
     length, turn = job
     run = experiments.walking(steps=12, length=length, turn=turn)
     if run.fell:
         return {"length": length, "turn": turn, "fell": True}
-    error = [np.linalg.norm(a.position - b.position) for a, b in zip(run.footsteps[2:], run.landed[2:])]
-    walking = (run["t"] > 1.5) & (run["t"] < 7.0)
-    speed = np.linalg.norm(run["com"][walking][-1] - run["com"][walking][0]) / np.ptp(run["t"][walking])
+    error = _error(run)
+    steps = run["com"][230:531:50, :2]  # once per step, on six steps of the same length
+    speed = np.linalg.norm(np.diff(steps, axis=0), axis=1).sum() / 3.0
     share = np.abs(run["torque"]).max(0) / experiments.load_talos().effort_limit
     return {
         "length": length,
@@ -87,26 +110,45 @@ def nominal(job) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", nargs="*", default=["standing", "walking", "nominal"])
+    parser.add_argument("what", nargs="*", default=list(PARTS), help=", ".join(PARTS))
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
     args = parser.parse_args()
-    results = json.loads(OUT.read_text()) if OUT.exists() else {}
     for what in args.what:
         start = time.time()
         with ProcessPoolExecutor(args.jobs) as pool:
-            results[what] = {"standing": standing, "walking": walking, "nominal": walks}[what](pool)
+            found = PARTS[what](pool)
         OUT.parent.mkdir(parents=True, exist_ok=True)
-        OUT.write_text(json.dumps(results, indent=1))
+        results = json.loads(OUT.read_text()) if OUT.exists() else {}
+        OUT.write_text(json.dumps(results | {what: found}, indent=1))
         print(f"{what}: {time.time() - start:.0f} s")
 
 
 def standing(pool) -> dict:
-    jobs = [(name, float(angle)) for name in STANDING for angle in ANGLES]
+    jobs = [(name, float(angle), "torque") for name in STANDING for angle in ANGLES]
     force = np.array(list(pool.map(strongest_push, jobs))).reshape(len(STANDING), -1)
     for name, row in zip(STANDING, force):
         print(f"  {name:20s} mean {row.mean():4.0f} N, worst {row.min():.0f} N, best {row.max():.0f} N")
     table = {name: row.tolist() for name, row in zip(STANDING, force)}
     return {"angles": ANGLES.tolist(), "resolution": RESOLUTION, "force": table}
+
+
+def interfaces(pool) -> dict:
+    names = ["ankle", "ankle + hip + step"]
+    jobs = [(name, float(angle), i) for name in names for i in INTERFACES for angle in ANGLES[::3]]
+    force = np.array(list(pool.map(strongest_push, jobs))).reshape(len(names), len(INTERFACES), -1)
+    table = {n: {i: float(row.mean()) for i, row in zip(INTERFACES, rows)} for n, rows in zip(names, force)}
+    print(json.dumps(table, indent=1))
+    return table
+
+
+def reality(pool) -> dict:
+    jobs = [(name, value) for name, values in REALITY.items() for value in values]
+    found = dict(zip(jobs, pool.map(deviation, jobs)))
+    table = {name: [[value, found[name, value]] for value in values] for name, values in REALITY.items()}
+    for name, rows in table.items():
+        words = (f"{value:g}: {'falls' if far is None else f'{100 * far:.1f} cm'}" for value, far in rows)
+        print(f"  {name:6s}", ", ".join(words))
+    return table
 
 
 def walking(pool) -> dict:
@@ -120,12 +162,16 @@ def walking(pool) -> dict:
 
 
 def walks(pool) -> list[dict]:
-    jobs = [(length, turn) for length in (0.1, 0.15, 0.2, 0.25, 0.3, 0.35) for turn in (0.0, 10.0)]
+    jobs = [(length, turn) for length in (0.1, 0.2, 0.3, 0.4, 0.45, 0.5) for turn in (0.0, 10.0)]
     rows = list(pool.map(nominal, jobs))
     for row in rows:
         print("  " + json.dumps(row))
     return rows
 
+
+PARTS = {
+    "standing": standing, "walking": walking, "nominal": walks, "interfaces": interfaces, "reality": reality
+}  # fmt: skip
 
 if __name__ == "__main__":
     main()

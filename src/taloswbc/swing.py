@@ -1,4 +1,4 @@
-"""The path of a foot through the air, which may get a new target on the way."""
+"""Smooth motions: from point to point, for a foot through the air, and after a target that jumps."""
 
 from __future__ import annotations
 
@@ -24,6 +24,34 @@ class Quintic:
         v = (k[1:] * t ** k[:-1]) @ self.c[1:]
         a = (k[2:] * k[1:-1] * t ** k[:-2]) @ self.c[2:]
         return p, v, a
+
+
+class Smooth:
+    """Follows a target that may jump, without jumping itself: a critically damped spring pulls it there.
+
+    ``rate`` [1/s] says how fast; after ``5 / rate`` seconds it is there, but for 4 %. Long ways take longer, because
+    neither ``speed`` nor ``acceleration`` goes beyond its limit.
+    """
+
+    def __init__(self, value, rate: float, speed: float = np.inf, acceleration: float = np.inf):
+        self.value = np.array(value, dtype=float)
+        self.velocity = np.zeros_like(self.value)
+        self.acceleration = np.zeros_like(self.value)
+        self.rate = rate
+        self.limits = speed, acceleration
+
+    def follow(self, target, dt: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        fastest, hardest = self.limits
+        velocity = _shorten(self.rate / 2 * (target - self.value), fastest)
+        self.acceleration = _shorten(2 * self.rate * (velocity - self.velocity), hardest)
+        self.velocity = self.velocity + dt * self.acceleration
+        self.value = self.value + dt * self.velocity
+        return self.value, self.velocity, self.acceleration
+
+
+def _shorten(vector: np.ndarray, longest: float) -> np.ndarray:
+    size = float(np.linalg.norm(vector))
+    return vector * (longest / size) if size > longest else vector
 
 
 class SwingFoot:

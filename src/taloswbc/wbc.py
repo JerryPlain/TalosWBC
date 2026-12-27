@@ -36,6 +36,7 @@ class Gains:
     w_spend: float = 2e-2  # angular momentum again, while it is spent on purpose
     w_upright: float = 1.0
     w_foot: float = 20.0
+    w_hand: float = 2.0
     w_posture: float = 1e-2
     w_force: float = 1e-5
 
@@ -43,6 +44,7 @@ class Gains:
     kp_angular_momentum: float = 10.0
     kp_upright: float = 100.0
     kp_foot: float = 400.0
+    kp_hand: float = 200.0
     kp_contact: float = 30.0
     kp_posture: float = 40.0
     kp_posture_upper: float = 80.0
@@ -74,6 +76,7 @@ class WholeBodyController:
         self.qp.computeProblemData(0.0, q, v)
         self.data = self.qp.data()
         self.frames = {s: self.model.getFrameId(talos.sole_frame(s)) for s in SIDES}
+        self._palms = {s: self.model.getFrameId(talos.hand_frame(s)) for s in SIDES}
 
         self._contacts, self._feet = {}, {}
         self.in_contact = {s: False for s in SIDES}
@@ -92,6 +95,17 @@ class WholeBodyController:
             foot.useLocalFrame(False)
             self._feet[s] = foot
             self._stand_on(s, self.foot(s))
+
+        # A hand follows a point; how it turns on the way is left to the posture.
+        self._hands = {}
+        self.hand_busy = {s: False for s in SIDES}
+        for s in SIDES:
+            hand = tsid.TaskSE3Equality(f"hand-{s}", self.robot, talos.hand_frame(s))
+            hand.setKp(g.kp_hand * np.ones(6))
+            hand.setKd(2 * np.sqrt(g.kp_hand) * np.ones(6))
+            hand.setMask(np.array([1, 1, 1, 0, 0, 0.0]))
+            hand.useLocalFrame(False)
+            self._hands[s] = hand
 
         self._com = tsid.TaskComEquality("com", self.robot)
         self._com.setKp(g.kp_com * np.ones(3))
@@ -161,6 +175,10 @@ class WholeBodyController:
         """Linear velocity of the sole in the world frame."""
         return self.foot(side).rotation @ self.robot.frameVelocity(self.data, self.frames[side]).linear
 
+    def hand(self, side: str) -> np.ndarray:
+        """Where the palm is."""
+        return self.robot.framePosition(self.data, self._palms[side]).translation.copy()
+
     # --- targets ---
 
     def set_com(self, position, velocity=None, acceleration=None) -> None:
@@ -186,6 +204,9 @@ class WholeBodyController:
         self.qp.updateTaskWeight("posture", g.w_posture * (0.1 if on else 1.0))
         for task in self._upright:
             self.qp.updateTaskWeight(task.name, g.w_upright * (0.01 if on else 1.0))
+        for side in SIDES:
+            if on:
+                self.free_hand(side)
 
     def lean(self) -> tuple[np.ndarray, np.ndarray]:
         """How far the chest leans, as a rotation vector in the world frame, and how fast it turns [rad, rad/s]."""
@@ -210,6 +231,22 @@ class WholeBodyController:
 
     def set_foot(self, side: str, pose: pin.SE3, velocity=None, acceleration=None) -> None:
         self._feet[side].setReference(_pose_sample(pose, velocity, acceleration))
+
+    def set_hand(self, side: str, position, velocity=None, acceleration=None) -> None:
+        """The palm follows this point of the world, until `free_hand`."""
+        v = None if velocity is None else [*velocity, 0, 0, 0]
+        a = None if acceleration is None else [*acceleration, 0, 0, 0]
+        pose = pin.SE3(np.eye(3), np.asarray(position, dtype=float))
+        self._hands[side].setReference(_pose_sample(pose, v, a))
+        if not self.hand_busy[side]:
+            self.qp.addMotionTask(self._hands[side], self.gains.w_hand, 1, 0.0)
+            self.hand_busy[side] = True
+
+    def free_hand(self, side: str) -> None:
+        """The arm goes back to the posture."""
+        if self.hand_busy[side]:
+            self.qp.removeTask(f"hand-{side}", 0.0)
+            self.hand_busy[side] = False
 
     # --- contacts ---
 

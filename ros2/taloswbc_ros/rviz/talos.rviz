@@ -1,0 +1,85 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Floor
+      Enabled: true
+      Cell Size: 0.5
+      Plane Cell Count: 40
+      Color: 104; 130; 168
+      Alpha: 0.6
+      Reference Frame: world
+    - Class: rviz_default_plugins/RobotModel
+      Name: TALOS
+      Enabled: true
+      Description Source: Topic
+      Description Topic:
+        Value: /robot_description
+        Durability Policy: Transient Local
+      Visual Enabled: true
+      Collision Enabled: false
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Balance and footsteps
+      Enabled: true
+      Topic:
+        Value: /balance_markers
+    - Class: rviz_default_plugins/InteractiveMarkers
+      Name: Cockpit
+      Enabled: true
+      Interactive Markers Namespace: /cockpit
+      Show Descriptions: false
+      Show Axes: false
+    - Class: rviz_default_plugins/Wrench
+      Name: Left foot
+      Enabled: true
+      Topic:
+        Value: /left_foot_wrench
+      Force Arrow Scale: 0.0006
+      Torque Arrow Scale: 0.004
+      Arrow Width: 0.04
+      Force Color: 111; 171; 236
+      Torque Color: 236; 186; 85
+      History Length: 1
+    - Class: rviz_default_plugins/Wrench
+      Name: Right foot
+      Enabled: true
+      Topic:
+        Value: /right_foot_wrench
+      Force Arrow Scale: 0.0006
+      Torque Arrow Scale: 0.004
+      Arrow Width: 0.04
+      Force Color: 111; 171; 236
+      Torque Color: 236; 186; 85
+      History Length: 1
+    - Class: rviz_default_plugins/TF
+      Name: Frames
+      Enabled: false
+  Global Options:
+    Background Color: 27; 40; 57
+    Fixed Frame: world
+    Frame Rate: 30
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Name: Follow the robot
+      Target Frame: base_footprint
+      Distance: 3.6
+      Focal Point:
+        X: 0.1
+        Y: 0
+        Z: 0.75
+      Pitch: 0.28
+      Yaw: 5.5
+Window Geometry:
+  Width: 1500
+  Height: 950
+  Hide Left Dock: false
+  Hide Right Dock: true

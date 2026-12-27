@@ -24,7 +24,7 @@ async function stand() {
   const files = {};
   const runs = (name) => (files[name] ??= loadRuns(name));
   const limits = fetch(new URL("../data/results.json", import.meta.url)).then((r) => r.json());
-  const [body, , strength] = await Promise.all([look, runs("push-ankle"), limits]);
+  const [body, , strength] = await Promise.all([look, runs("poses"), limits]);
 
   const stage = createStage($("stage"), { position: [3.1, -3.5, 1.75], target: [0, 0, 0.86], fov: 31, distance: [2, 8], shadow: 2.4, light: [1.6, -1.9, 4.2] });
   const { scene, camera, controls, key } = stage;
@@ -40,13 +40,14 @@ async function stand() {
   let ended = 0;
   let turn = 0;
   const TOUR = [
+    ["poses", "one-leg"],
     ["ankle", 0, 250],
     ["hip", 0, 250],
     ["hip", 180, 500],
     ["step", 180, 500],
     ["walks", "turn"],
     ["step", 60, 450],
-    ["poses", "one-leg"],
+    ["poses", "squat"],
   ];
 
   async function play(file, pick) {
@@ -62,12 +63,18 @@ async function stand() {
     document.querySelectorAll("#ways button").forEach((b) => b.classList.toggle("is-on", b.dataset.way === want.strategy));
     return play(`push-${want.strategy}`, (r) => r.angle === want.angle && r.force === want.force);
   }
+  const FILES = { "one-leg": "poses", squat: "poses", turn: "walks", tour: "tour" };
   function act(name) {
     say(name);
-    return play(name === "turn" ? "walks" : "poses", (r) => r.name === name);
+    return play(FILES[name], (r) => r.name === name);
   }
   function say(name) {
-    const words = { "one-leg": "The weight goes over one foot, then the other lifts", squat: "Down 18 cm and up, upright all the way", turn: "Sixteen steps round a bend, planned as it goes" };
+    const words = {
+      "one-leg": "Two squats on one foot, while the hand draws circles",
+      squat: "Down 30 cm and up, upright all the way",
+      turn: "22 steps round a bend, planned again 50 times a second",
+      tour: "Everything in one go, from one controller",
+    };
     say.now = name ? words[name] : `${want.force} N ${pushedFrom(want.angle)}, for a tenth of a second`;
     $("speed").textContent = say.now;
     document.querySelectorAll("#moves button").forEach((b) => b.classList.toggle("is-on", b.dataset.move === name));
@@ -83,7 +90,7 @@ async function stand() {
     $("hint").classList.add("is-done");
   };
   await tour();
-  ["push-hip", "push-step", "walks", "poses"].reduce((p, f) => p.then(() => runs(f)), Promise.resolve());
+  ["push-ankle", "push-hip", "push-step", "walks"].reduce((p, f) => p.then(() => runs(f)), Promise.resolve());
 
   $("ways").addEventListener("click", (e) => {
     if (!e.target.dataset.way) return;

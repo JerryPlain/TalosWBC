@@ -37,9 +37,11 @@ export class Recording {
     this.table = new Uint16Array(buffer, meta.at, meta.frames * this.width);
     this.row = new Float32Array(this.width);
     this.view = {};
+    this.jumps = new Uint8Array(this.width);
     let from = 0;
     for (const [name, n] of Object.entries(meta.columns)) {
       this.view[name] = this.row.subarray(from, from + n);
+      if (meta.held?.includes(name)) this.jumps.fill(1, from, from + n);
       from += n;
     }
     this.push ??= meta.force ? { force: meta.force, angle: meta.angle, at: 0.2 } : null;
@@ -55,7 +57,7 @@ export class Recording {
     for (let c = 0; c < this.width; c++) {
       const a = value(c, i);
       const b = value(c, i + 1) * (c > 2 && c < 7 && same < 0 ? -1 : 1);
-      row[c] = a + (b - a) * (x - i);
+      row[c] = this.jumps[c] ? a : a + (b - a) * (x - i);
     }
     return this.view;
   }
@@ -159,6 +161,125 @@ export class Marks {
   }
 }
 
+const soleShape = () => {
+  const sole = new THREE.Shape();
+  const [a, b, r] = [SOLE.front, SOLE.half, 0.025];
+  sole.moveTo(-a + r, -b).lineTo(a - r, -b).quadraticCurveTo(a, -b, a, -b + r).lineTo(a, b - r).quadraticCurveTo(a, b, a - r, b);
+  sole.lineTo(-a + r, b).quadraticCurveTo(-a, b, -a, b - r).lineTo(-a, -b + r).quadraticCurveTo(-a, -b, -a + r, -b);
+  return sole;
+};
+
+/** A line on the floor, one centimetre wide or so: `points` is a list of [x, y]. */
+class Ribbon {
+  constructor(parent, count, width, material) {
+    this.width = width;
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+    this.mesh.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6 * count), 3));
+    this.mesh.geometry.setIndex(Array.from({ length: count - 1 }, (_, i) => [2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3]).flat());
+    this.mesh.frustumCulled = false;
+    parent.add(this.mesh);
+  }
+  set(points) {
+    const at = this.mesh.geometry.attributes.position;
+    points.forEach(([x, y], i) => {
+      const [a, b] = [points[Math.max(0, i - 1)], points[Math.min(points.length - 1, i + 1)]];
+      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+      const k = this.width / 2 / (Math.hypot(dx, dy) || 1);
+      at.setXYZ(2 * i, x - dy * k, y + dx * k, 0);
+      at.setXYZ(2 * i + 1, x + dy * k, y - dx * k, 0);
+    });
+    at.needsUpdate = true;
+    this.mesh.geometry.setDrawRange(0, Math.max(0, 6 * (points.length - 1)));
+  }
+}
+
+/** For a run in which the footsteps are planned on the way: the next ones, the path to them, and the prints behind. */
+export class Way {
+  constructor(parent, recording, colour) {
+    this.recording = recording;
+    this.group = new THREE.Group();
+    this.group.position.z = 0.0015;
+    parent.add(this.group);
+    const plate = new THREE.ShapeGeometry(soleShape());
+    const outline = new THREE.BufferGeometry().setFromPoints(soleShape().getPoints(6));
+    this.next = Array.from({ length: recording.columns.ahead / 4 }, () => {
+      const step = new THREE.Group();
+      step.add(new THREE.Mesh(plate, flat(colour, 0.4)), new THREE.LineLoop(outline, new THREE.LineBasicMaterial({ color: colour, transparent: true })));
+      this.group.add(step);
+      return step;
+    });
+    this.prints = recording.prints.map(([at, x, y, yaw]) => {
+      const print = new THREE.Mesh(plate, flat("#ffffff", 0));
+      print.position.set(x, y, 0);
+      print.rotation.z = yaw;
+      this.group.add(print);
+      return { at, print };
+    });
+    this.path = new Ribbon(this.group, recording.columns.preview / 2, 0.018, flat(GOLD, 0.95));
+    this.path.mesh.position.z = 0.002;
+  }
+  show(state, t) {
+    const walking = state.ahead[0] > 0.5;
+    this.next.forEach((step, j) => {
+      const [there, x, y, yaw] = state.ahead.subarray(4 * j, 4 * j + 4);
+      step.visible = walking && there > 0.5 && j > 1; // the first two are under the robot
+      step.position.set(x, y, 0);
+      step.rotation.z = yaw;
+      step.children[0].material.opacity = 0.42 - 0.07 * (j - 2);
+      step.children[1].material.opacity = 0.9 - 0.15 * (j - 2);
+    });
+    for (const { at, print } of this.prints) {
+      const age = t - at;
+      print.material.opacity = age < 0 ? 0 : 0.2 * Math.max(0, 1 - age / 7);
+      print.visible = print.material.opacity > 0.004;
+    }
+    const points = [];
+    for (let n = 0; walking && n < state.preview.length; n += 2) points.push([state.preview[n], state.preview[n + 1]]);
+    this.path.set(points);
+  }
+  dispose() {
+    this.group.removeFromParent();
+    this.group.traverse((o) => (o.geometry?.dispose(), o.material?.dispose()));
+  }
+}
+
+/** What a hand has drawn in the air in the last seconds. */
+export class Trail {
+  constructor(parent, recording, { hand = 1, seconds = 2.45, colour = GOLD } = {}) {
+    Object.assign(this, { recording, hand, seconds });
+    this.colour = new THREE.Color(colour);
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, toneMapped: false, depthWrite: false }));
+    this.mesh.frustumCulled = false;
+    parent.add(this.mesh);
+  }
+  show(t) {
+    const points = [];
+    for (let s = Math.max(0, t - this.seconds); s <= t + 1e-6; s += 0.032) {
+      const { hand, hand_busy } = this.recording.state(s);
+      if (hand_busy[this.hand] < 0.5) points.length = 0;
+      else points.push(new THREE.Vector3().fromArray(hand, 3 * this.hand));
+    }
+    this.recording.state(t);
+    this.mesh.visible = points.length > 3;
+    if (!this.mesh.visible) return;
+    this.mesh.geometry.dispose();
+    const [along, around] = [2 * points.length, 8];
+    const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), along, 0.0085, around);
+    const colours = new Float32Array(4 * (along + 1) * (around + 1));
+    for (let i = 0, k = 0; i <= along; i++)
+      for (let j = 0; j <= around; j++, k += 4) {
+        this.colour.toArray(colours, k);
+        colours[k + 3] = Math.min(1, (1.6 * i) / along) * Math.min(1, points.length / 12);
+      }
+    tube.setAttribute("color", new THREE.BufferAttribute(colours, 4));
+    this.mesh.geometry = tube;
+  }
+  dispose() {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+  }
+}
+
 /** The footsteps of a walk and, ahead of the robot, the path the controller plans over the next 1.5 s. */
 export class Track {
   constructor(parent, recording, colour) {
@@ -167,12 +288,8 @@ export class Track {
     this.group = new THREE.Group();
     this.group.position.z = 0.0015;
     parent.add(this.group);
-    const sole = new THREE.Shape();
-    const [a, b, r] = [SOLE.front, SOLE.half, 0.025];
-    sole.moveTo(-a + r, -b).lineTo(a - r, -b).quadraticCurveTo(a, -b, a, -b + r).lineTo(a, b - r).quadraticCurveTo(a, b, a - r, b);
-    sole.lineTo(-a + r, b).quadraticCurveTo(-a, b, -a, b - r).lineTo(-a, -b + r).quadraticCurveTo(-a, -b, -a + r, -b);
-    const outline = new THREE.BufferGeometry().setFromPoints(sole.getPoints(6));
-    const plate = new THREE.ShapeGeometry(sole);
+    const outline = new THREE.BufferGeometry().setFromPoints(soleShape().getPoints(6));
+    const plate = new THREE.ShapeGeometry(soleShape());
     this.steps = recording.feet.map(([, x, y, yaw]) => {
       const planned = new THREE.LineLoop(outline, new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.34 }));
       const now = new THREE.Mesh(plate, flat(colour, 0));
@@ -258,7 +375,11 @@ export class Actor {
     this.from = this.last ? Float32Array.from(this.last) : null;
     this.recording = recording;
     this.track?.dispose();
-    this.track = recording.columns.footsteps ? new Track(this.place, recording, this.accent ?? OURS) : null;
+    this.trail?.dispose();
+    const colour = this.accent ?? OURS;
+    const { footsteps, ahead, hand } = recording.columns;
+    this.track = footsteps ? new Track(this.place, recording, colour) : ahead ? new Way(this.place, recording, colour) : null;
+    this.trail = hand ? new Trail(this.place, recording) : null;
   }
   /** `t` seconds into the recording; `blend` from 0, the posture before, to 1. */
   show(t, blend = 1) {
@@ -272,7 +393,8 @@ export class Actor {
     this.last = q;
     this.robot.pose(q);
     this.marks?.show(state, this.robot, this.place.position);
-    this.track?.show(state);
+    this.track?.show(state, t);
+    this.trail?.show(t);
     this.arrow.show(this.recording.push, t, this.robot.chest, this.place.position);
     return state;
   }

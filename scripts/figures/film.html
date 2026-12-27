@@ -24,32 +24,49 @@
   const plain = new URLSearchParams(location.search).has("plain");
   const [W, H, STRIP] = plain ? [1472, 920, 0] : [1200, 590, 84];
   Object.assign(document.getElementById("stage").style, { width: `${W}px`, height: `${H}px` });
-  const standing = { position: [4.7, -3.7, 1.75], target: [0.05, 0, 0.8] };
   const push = (angle, force) => (r) => r.angle === angle && r.force === force;
+  // The camera stands at `angle` degrees around the robot, 0 is straight ahead of it, and goes from the first value to
+  // the second. It keeps its distance from a robot that walks.
   const SCENES = [
-    { position: [4.1, -5.2, 2.2], target: [0.35, -0.2, 0.64], apart: 1.05, title: "250 N from behind", from: 0, to: 3.3, pair: [["push-ankle", push(0, 250), "ankles only"], ["push-hip", push(0, 250), "ankles and hips"]] },
-    { ...standing, title: "500 N from the front", from: 0, to: 3.3, pair: [["push-hip", push(180, 500), "ankles and hips"], ["push-step", push(180, 500), "ankles, hips and a step"]] },
-    { position: [1.75, -6.6, 2.3], target: [0.3, 0, 0.72], title: "250 N in mid-stride", from: 1.3, to: 7.3, walk: true, pair: [["walks", (r) => r.name === "fixed", "fixed footsteps"], ["walks", (r) => r.name === "free", "free footsteps"]] },
+    { title: "One leg, two squats, three circles", from: 3.0, to: 8.2, angle: [-50, -22], distance: 4.5, height: 1.45, aim: 0.8, shift: 0.1 },
+    { title: "0.8 m/s, and a push of 250 N", from: 16.9, to: 20.7, angle: [-38, -62], distance: 5.4, height: 1.75, aim: 0.74, shift: 0.35 },
+    { title: "Steered by velocity commands", from: 21.4, to: 25.4, angle: [-48, -8], distance: 5.8, height: 2.7, aim: 0.62, shift: 0.2 },
+    { title: "500 N from the front", from: 0, to: 3.1, angle: [-34, -44], distance: 5.8, height: 1.8, aim: 0.8, apart: 0.8, pair: [["push-hip", push(180, 500), "ankles and hips"], ["push-step", push(180, 500), "ankles, hips and a step"]] },
+    { title: "Hands follow any point", from: 32.0, to: 34.6, angle: [156, 140], distance: 5.0, height: 1.6, aim: 0.85, shift: 0 },
   ];
+  window.scenes = SCENES.length;
   await Promise.all([400, 600].map((w) => document.fonts.load(`${w} 20px "Source Serif 4"`)));
   const look = await loadLook();
   const out = document.createElement("canvas");
   Object.assign(out, { width: W, height: H + STRIP });
   const ctx = out.getContext("2d");
-  let stage, actors, scene;
+  let stage, ground, actors, scene;
+
+  /** Where the robot is, without the swaying of the steps. */
+  function place(recording, t) {
+    const sum = [0, 0];
+    for (let k = -12; k <= 12; k++) {
+      const { com } = recording.state(Math.max(0, t + k * 0.05));
+      sum[0] += com[0] / 25;
+      sum[1] += com[1] / 25;
+    }
+    return sum;
+  }
 
   /** Set up scene `k`; returns how long it is. */
   window.open_scene = async (k) => {
     scene = SCENES[k];
     document.getElementById("stage").replaceChildren();
-    stage = createStage(document.getElementById("stage"), { ...scene, fov: scene.walk ? 22 : 23, shadow: 3.2, light: [1.4, -2.4, 5], aspect: 2 });
+    stage = createStage(document.getElementById("stage"), { position: [4, -3, 2], target: [0, 0, 0.8], fov: 23, shadow: 3.2, light: [1.4, -2.4, 5], aspect: 2 });
     stage.key.shadow.normalBias = 0.02;
-    stage.floor({ square: 0.5, radius: 9 });
+    ground = stage.floor({ square: 0.5, radius: 9 });
+    const cast = scene.pair ?? [["tour", () => true]];
     actors = await Promise.all(
-      scene.pair.map(async ([file, pick], i) => {
-        const actor = new Actor(look, stage.scene, { y: (i ? 1 : -1) * (scene.apart ?? 0.8), accent: i ? OURS : OTHER, marks: !scene.walk });
+      cast.map(async ([file, pick], i) => {
+        const pair = cast.length > 1;
+        const actor = new Actor(look, stage.scene, { y: pair ? (i ? 1 : -1) * scene.apart : 0, accent: pair ? (i ? OURS : OTHER) : null });
         actor.play((await loadRuns(file)).find(pick));
-        actor.show(actor.recording.push.at); // the arrow stays where the push began
+        if (actor.recording.push) actor.show(actor.recording.push.at); // the arrow stays where the push began
         return actor;
       }),
     );
@@ -58,20 +75,25 @@
 
   /** The frame `s` seconds into the scene, as a PNG. */
   window.frame = (s) => {
-    const states = actors.map((a) => a.show(Math.min(scene.from + s, a.recording.duration)));
-    const { camera, controls, key, floor, renderer } = stage;
-    const x = scene.walk ? 0.85 * states[1].com[0] : 0;
-    camera.position.set(scene.position[0] + x, scene.position[1], scene.position[2]);
-    camera.lookAt(scene.target[0] + x, scene.target[1], scene.target[2]);
-    key.target.position.set(scene.target[0] + x, 0, scene.target[2]);
-    key.position.set(scene.target[0] + x + 1.4, -2.4, scene.target[2] + 5);
+    const t = scene.from + s;
+    const { recording } = actors[0];
+    const [px, py] = scene.pair ? [0, 0] : place(recording, t);
+    for (const a of actors) a.show(Math.min(t, a.recording.duration));
+    const { camera, key, renderer } = stage;
+    const k = s / (scene.to - scene.from);
+    const angle = ((scene.angle[0] + (scene.angle[1] - scene.angle[0]) * k * k * (3 - 2 * k)) * Math.PI) / 180;
+    camera.position.set(px + scene.distance * Math.cos(angle), py + scene.distance * Math.sin(angle), scene.height);
+    camera.lookAt(px + (scene.shift ?? 0), py, scene.aim);
+    key.target.position.set(px, py, scene.aim);
+    key.position.set(px + 1.6 * Math.cos(angle - 0.7), py + 2.8 * Math.sin(angle - 0.4), scene.aim + 5);
+    ground.position.set(Math.round(px), Math.round(py), 0);
     renderer.render(stage.scene, camera);
 
     ctx.globalAlpha = 1;
     ctx.fillStyle = "#0e141c";
     ctx.fillRect(0, 0, W, H + STRIP);
-    const first = scene === SCENES[0]; // starts bright: it is the picture shown where animations are off
-    ctx.globalAlpha = Math.min(1, first ? 1 : s / 0.2, (scene.to - scene.from - s) / 0.2 + 0.05);
+    // only the video fades between scenes: an animated WebP keeps dark blocks of a fade in its next frames
+    if (plain) ctx.globalAlpha = Math.min(1, scene === SCENES[0] ? 1 : s / 0.2, (scene.to - scene.from - s) / 0.2 + 0.05);
     const sky = ctx.createRadialGradient(W / 2, 0, 0, W / 2, 0, 0.75 * W);
     [[0, "#233a56"], [0.58, "#16222f"], [1, "#111a25"]].forEach(([at, c]) => sky.addColorStop(at, c));
     ctx.fillStyle = sky;
@@ -85,7 +107,7 @@
     ctx.fillText(scene.title, 36, y);
     ctx.font = '400 25px "Source Serif 4"';
     let right = W - 36;
-    for (const i of [1, 0]) {
+    for (const i of scene.pair ? [1, 0] : []) {
       const words = scene.pair[i][2];
       right -= ctx.measureText(words).width;
       ctx.fillStyle = "rgb(255 255 255 / 0.8)";
@@ -99,18 +121,24 @@
     return out.toDataURL("image/png").split(",")[1];
   };
 
-  /** One robot on a transparent ground, for the figures. */
-  window.portrait = async (file, name, t, position, target) => {
-    document.getElementById("stage").replaceChildren();
-    stage = createStage(document.getElementById("stage"), { position, target, fov: 20, aspect: 0.5 });
-    stage.renderer.setPixelRatio(2);
+  /** One moment of a recording on a transparent ground, for the figures. */
+  window.portrait = async ({ file, name, t, position, target, fov = 20, width = 1400, height = 920, marks = true, arrow = true }) => {
+    const box = document.getElementById("stage");
+    Object.assign(box.style, { width: `${width}px`, height: `${height}px` });
+    box.replaceChildren();
+    stage = createStage(box, { position, target, fov, aspect: 0.5 });
     stage.resize();
     stage.key.shadow.normalBias = 0.02;
     const actor = new Actor(look, stage.scene, { marks: false });
-    const run = (await loadRuns(file)).find((r) => r.name === name);
-    delete run.columns.footsteps;
-    actor.play(run);
+    actor.play((await loadRuns(file)).find((r) => r.name === name));
+    const { track, trail, recording } = actor;
+    actor.arrow.material.color.set("#d4566a");
+    actor.arrow.material.emissive.set("#d4566a");
+    for (const { print } of track?.prints ?? []) print.material.color.set("#5a4e45");
+    if (!marks) [track?.group, trail?.mesh].forEach((o) => o && (o.scale.setScalar(0)));
+    if (recording.push) actor.show(recording.push.at);
     actor.show(t);
+    if (!arrow) actor.arrow.group.visible = false;
     stage.renderer.render(stage.scene, stage.camera);
     return stage.renderer.domElement.toDataURL("image/png").split(",")[1];
   };

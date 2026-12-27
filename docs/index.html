@@ -4,24 +4,24 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>TalosWBC: Whole-Body Control and MPC Walking for a Humanoid Robot</title>
-    <meta name="description" content="Push a 90 kg humanoid and see how it saves itself: with its ankles, its hips or a step. Whole-body control and model predictive walking in simulation." />
+    <meta name="description" content="A 90 kg humanoid under one controller: it squats on one leg, draws in the air, walks, and you can push it. Whole-body control and model predictive walking in simulation, with ROS 2." />
     <meta property="og:title" content="TalosWBC: Whole-Body Control and MPC Walking for a Humanoid Robot" />
-    <meta property="og:description" content="Push a 90 kg humanoid and see how it saves itself: with its ankles, its hips or a step." />
+    <meta property="og:description" content="A 90 kg humanoid under one controller: it squats on one leg, draws in the air, walks, and you can push it." />
     <meta property="og:image" content="https://jerryplain.github.io/TalosWBC/assets/film.png" />
     <meta name="theme-color" content="#0e141c" />
     <link rel="icon" href="https://jerryplain.github.io/assets/img/sz-mark.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,300..700;1,8..60,300..700&display=swap" />
-    <link rel="stylesheet" href="demo/showcase.css?v=1" />
-    <link rel="stylesheet" href="demo/demo.css?v=1" />
+    <link rel="stylesheet" href="demo/showcase.css?v=2" />
+    <link rel="stylesheet" href="demo/demo.css?v=2" />
     <script type="importmap">
       {
         "imports": {
           "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
           "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-          "./demo/stage.js": "./demo/stage.js?v=1",
-          "./demo/robot.js": "./demo/robot.js?v=1"
+          "./demo/stage.js": "./demo/stage.js?v=2",
+          "./demo/robot.js": "./demo/robot.js?v=2"
         }
       }
     </script>
@@ -41,7 +41,7 @@
         <div class="hero">
           <div>
             <h1>TalosWBC</h1>
-            <p class="hero__line">A 90 kg humanoid that you can push. It answers with its ankles, its hips, or a step.</p>
+            <p class="hero__line">A 90 kg humanoid under one controller. It squats on one leg, draws in the air, walks, and you can push it.</p>
           </div>
           <dl class="story">
             <div>
@@ -50,11 +50,11 @@
             </div>
             <div>
               <dt>Goal</dt>
-              <dd>One controller for all 30 motors that keeps its balance, then walks. <b>No learning</b>: every torque follows from the physics of the robot.</dd>
+              <dd>One controller for all 30 motors that balances, squats, reaches and walks. <b>No learning</b>: every torque follows from the physics of the robot.</dd>
             </div>
             <div>
               <dt>Outcome</dt>
-              <dd><b>It takes pushes two thirds stronger</b> than with its ankles alone. On the move it puts its feet to where they catch it, instead of to where it had planned.</dd>
+              <dd>It walks at <b>0.8 m/s</b>, and with its hips and a step <b>it takes pushes 60 % stronger</b> than with its ankles alone. On the move it puts its feet to where they catch it.</dd>
             </div>
           </dl>
         </div>
@@ -66,6 +66,7 @@
               <button type="button" data-move="one-leg">One leg</button>
               <button type="button" data-move="squat">Squat</button>
               <button type="button" data-move="turn">Walk</button>
+              <button type="button" data-move="tour">Tour</button>
             </div>
           </div>
           <div class="panel"><canvas id="dial" tabindex="0" role="application" aria-label="Direction and strength of the push. Arrow keys left and right turn it, up and down change its strength."></canvas></div>
@@ -93,7 +94,7 @@
 
         <section class="part">
           <h2>The same push in mid-stride</h2>
-          <p class="part__line">250 N from the front, while one foot is in the air. <b class="other">Fixed footsteps</b> stick to the plan. <b class="ours">Free footsteps</b> are planned again 50 times a second, in place and in time.</p>
+          <p class="part__line">250 N from the front at 0.8 m/s, while one foot is in the air. <b class="other">Fixed footsteps</b> stick to the plan. <b class="ours">Free footsteps</b> are planned again 50 times a second, in place and in time.</p>
           <div class="stage stage--wide" id="race" data-label="Two robots walking side by side and being pushed; drag to turn">
             <p class="stage__wait">Loading the recordings</p>
           </div>
@@ -108,24 +109,46 @@
           <div class="duels">
             <div class="duel">
               <h3>Strongest push it stands, mean of 24 directions <span>(higher is better)</span></h3>
-              <p class="ours"><b>557<small>N</small></b><em>ankles, hips and a step</em><i style="--v: 77"></i></p>
-              <p class="other"><b>331<small>N</small></b><em>ankles only</em><i style="--v: 46"></i></p>
+              <p class="ours"><b>539<small>N</small></b><em>ankles, hips and a step</em><i style="--v: 75"></i></p>
+              <p class="other"><b>332<small>N</small></b><em>ankles only</em><i style="--v: 46"></i></p>
             </div>
             <div class="duel">
               <h3>The same in its weakest direction <span>(higher is better)</span></h3>
               <p class="ours"><b>400<small>N</small></b><em>ankles, hips and a step</em><i style="--v: 56"></i></p>
-              <p class="other"><b>220<small>N</small></b><em>ankles only</em><i style="--v: 31"></i></p>
+              <p class="other"><b>230<small>N</small></b><em>ankles only</em><i style="--v: 32"></i></p>
             </div>
             <div class="duel">
               <h3>Falls when pushed with 250 N while walking <span>(lower is better)</span></h3>
-              <p class="ours"><b>12<small>%</small></b><em>free footsteps</em><i style="--v: 12.5"></i></p>
-              <p class="other"><b>90<small>%</small></b><em>fixed footsteps</em><i style="--v: 90"></i></p>
+              <p class="ours"><b>10<small>%</small></b><em>free footsteps</em><i style="--v: 10"></i></p>
+              <p class="other"><b>92<small>%</small></b><em>fixed footsteps</em><i style="--v: 92"></i></p>
             </div>
           </div>
           <p class="fine">
             All in simulation. A push acts on the chest for 0.1 s. Standing: raised in steps of 10 N until the robot falls. Walking: 40 pushes, from 8 directions at 5
             moments of a step. <a href="https://github.com/JerryPlain/TalosWBC#results">All results</a>
           </p>
+        </section>
+
+        <section class="part">
+          <h2>The same controller in ROS 2</h2>
+          <p class="part__line">The simulator and the controller are two programs that only exchange messages. Drag the ball in RViz, and the hand follows.</p>
+          <div class="wire">
+            <img src="assets/rviz.webp" alt="RViz, the viewer of ROS: the mouse drags a ball in front of the robot, and the right hand follows it" loading="lazy" width="760" height="640" />
+            <dl>
+              <div>
+                <dt>500 times a second</dt>
+                <dd>The simulator sends what the robot senses. The controller answers with 30 torques.</dd>
+              </div>
+              <div>
+                <dt>No drift</dt>
+                <dd>Each side waits for the message of the other. On a slow computer the robot gets slower, never less stable.</dd>
+              </div>
+              <div>
+                <dt>Your turn</dt>
+                <dd>A keyboard, a slider or your own program can steer it: walking speed, height, one leg, hands. <a href="https://github.com/JerryPlain/TalosWBC#ros-2">How it is connected</a></dd>
+              </div>
+            </dl>
+          </div>
         </section>
 
         <section class="part blog" id="blog">
@@ -166,6 +189,6 @@
         <a href="https://jerryplain.github.io/projects/">All projects</a>
       </footer>
     </div>
-    <script type="module" src="demo/app.js?v=1"></script>
+    <script type="module" src="demo/app.js?v=2"></script>
   </body>
 </html>

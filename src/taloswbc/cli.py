@@ -1,4 +1,4 @@
-"""The command line: ``taloswbc stand | one-leg | squat | walk``."""
+"""The command line: ``taloswbc tour | stand | one-leg | squat | walk``."""
 
 from __future__ import annotations
 
@@ -26,23 +26,29 @@ def main(argv: list[str] | None = None) -> int:
 
     p = commands.add_parser("stand", parents=[common], help="stand on both feet, and take a push")
     p.add_argument("--use", default=",".join(STRATEGIES), help="what the robot may use, for example: ankle,hip")
-    commands.add_parser("one-leg", parents=[common], help="shift the weight, lift one foot")
-    commands.add_parser("squat", parents=[common], help="go down and up again")
+    p = commands.add_parser("one-leg", parents=[common], help="squat on one leg and draw circles with the right hand")
+    p.add_argument("--side", choices=["left", "right"], default="right", help="the leg to stand on")
+    p.add_argument("--depth", type=float, default=0.18, help="of the squats [m]")
+    p = commands.add_parser("squat", parents=[common], help="go down and up again")
+    p.add_argument("--depth", type=float, default=0.30, help="[m]")
+    commands.add_parser("tour", parents=[common], help="everything in one go, 37 s")
     p = commands.add_parser("walk", parents=[common], help="walk")
     p.add_argument("--steps", type=int, default=10)
-    p.add_argument("--length", type=float, default=0.25, help="metres per step")
+    p.add_argument("--length", type=float, default=0.40, help="metres per step")
     p.add_argument("--turn", type=float, default=0.0, help="degrees per step")
     p.add_argument("--fixed-steps", action="store_true", help="the controller must not move or hurry the footsteps")
 
     args = parser.parse_args(argv)
-    default = {"stand": 0.5, "one-leg": 4.0, "squat": 1.5, "walk": 3.1}[args.command]
+    default = {"stand": 0.5, "one-leg": 5.0, "squat": 1.5, "walk": 2.4, "tour": 16.0}[args.command]
     push = Push(args.push, args.angle, default if args.at is None else args.at) if args.push else None
     if args.command == "stand":
         run = experiments.stand(push, tuple(args.use.split(",")), gui=args.gui)
     elif args.command == "one-leg":
-        run = experiments.one_leg(push, gui=args.gui)
+        run = experiments.one_leg(push, args.side, args.depth, gui=args.gui)
     elif args.command == "squat":
-        run = experiments.squat(push, gui=args.gui)
+        run = experiments.squat(push, args.depth, gui=args.gui)
+    elif args.command == "tour":
+        run = experiments.tour(push, gui=args.gui)
     else:
         fixed = args.fixed_steps
         run = experiments.walking(
@@ -58,11 +64,13 @@ def main(argv: list[str] | None = None) -> int:
 def report(run: Run) -> str:
     t, com = run["t"], run["com"]
     lines = [f"{run.name}: {'the robot fell' if run.fell else 'the robot is on its feet'} after {t[-1]:.1f} s"]
-    if run.name == "walk":
+    if run.name in ("walk", "tour"):
         distance = np.linalg.norm(np.diff(com[:, :2], axis=0), axis=1).sum()
+        lines.append(f"  walked {distance:.2f} m")
+    if run.name == "walk":
         off = [np.linalg.norm(a.position - b.position) for a, b in zip(run.footsteps[2:], run.landed[2:])]
-        lines.append(f"  walked {distance:.2f} m; footsteps moved by up to {100 * max(off):.1f} cm")
-    elif run.footsteps:
+        lines[-1] += f"; footsteps moved by up to {100 * max(off):.1f} cm"
+    elif run.name == "stand" and run.footsteps:
         far = max(np.linalg.norm(b.position - a.position) for a, b in zip(run.footsteps[2:], run.landed[2:]))
         lines.append(f"  took steps, the longest correction was {100 * far:.0f} cm")
     lines.append(f"  height of the centre of mass: {com[:, 2].min():.3f} to {com[:, 2].max():.3f} m")

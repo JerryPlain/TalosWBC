@@ -35,8 +35,8 @@ class Footstep:
 
 @dataclass(frozen=True)
 class Timing:
-    single: float = 0.60  # one foot on the floor [s]
-    double: float = 0.15  # both feet on the floor, between two steps
+    single: float = 0.40  # one foot on the floor [s]
+    double: float = 0.10  # both feet on the floor, between two steps
     start: float = 0.80  # shift the weight before the first step
     stop: float = 0.60  # and come to rest after the last one
 
@@ -72,6 +72,52 @@ def walk(
     return plan
 
 
+class Route:
+    """Footsteps for a speed that may change at any time.
+
+    Every time a foot lands, ``ahead`` plans the way from there: a few steps at the speed that is asked for, then as
+    many as it takes to stop. So there is always a complete plan that ends at rest, even if no command ever comes again.
+    """
+
+    def __init__(self, width: float, timing: Timing, steps: int = 5, change: float = 0.25, spin: float = 0.25):
+        self.width = width
+        self.timing = timing
+        self.steps = steps
+        self.wanted = np.zeros(3)  # forward, to the left [m/s], turning to the left [rad/s]
+        self.speed = np.zeros(3)  # of the step that is being made
+        self.change = np.array([change, change, spin])  # how much the speed may change from one step to the next
+        self.closing = False  # is this the step that puts the feet side by side?
+
+    def ahead(self, before: Footstep, last: Footstep) -> list[Footstep]:
+        """The two feet on the floor, and the footsteps to come. Only the first two, if the robot has arrived."""
+        speeds = []
+        for wanted in [self.wanted] * self.steps + [np.zeros(3)] * 20:
+            now = speeds[-1] if speeds else self.speed
+            if len(speeds) >= (self.steps if self.wanted.any() else 1) and not now.any():
+                break
+            speeds.append(now + np.clip(wanted - now, -self.change, self.change))
+        if self.closing and not speeds[0].any():
+            return [before, last]
+        self.speed, self.closing = speeds[0], not speeds[0].any()
+        feet = [before, last]
+        for speed in speeds:
+            feet.append(self._next(feet[-1], speed))
+        return feet
+
+    def _next(self, foot: Footstep, speed: np.ndarray) -> Footstep:
+        forward, left, turn = speed * (self.timing.single + self.timing.double)
+        side = other(foot.side)
+        sign = 1 if side == "left" else -1
+        # sideways the feet must not cross: the outer foot makes the way, the inner one only follows
+        apart = self.width + (2 * abs(left) if left * sign > 0 else 0.0)
+        middle = foot.position + foot.rotation @ np.array([0.0, sign * self.width / 2])
+        yaw = foot.yaw + turn / 2
+        middle = middle + forward * np.array([np.cos(yaw), np.sin(yaw)])
+        yaw += turn / 2
+        offset = sign * (apart - self.width / 2)
+        return Footstep(side, middle + offset * np.array([-np.sin(yaw), np.cos(yaw)]), yaw)
+
+
 @dataclass(frozen=True)
 class Phase:
     start: float
@@ -83,11 +129,12 @@ class Phase:
 class Schedule:
     """Turns a list of footsteps into time: which foot carries the robot at time ``t``, and which one swings."""
 
-    def __init__(self, count: int, timing: Timing, start: float = 0.0):
+    def __init__(self, count: int, timing: Timing, start: float = 0.0, walking: bool = False):
+        """``walking``: the robot does not start from rest, foot 1 has just landed."""
         self.count = count
-        middle = {0: 0.5, 1: 0.5}
-        t = start + timing.start
-        self.phases = [Phase(start, t, (middle, {1: 1.0}))]
+        first = {0: 1.0} if walking else {0: 0.5, 1: 0.5}
+        t = start + (timing.double if walking else timing.start)
+        self.phases = [Phase(start, t, (first, {1: 1.0}))]
         for j in range(2, count):
             self.phases.append(Phase(t, t + timing.single, ({j - 1: 1.0}, {j - 1: 1.0}), swing=j))
             t += timing.single
@@ -96,6 +143,11 @@ class Schedule:
             self.phases.append(Phase(t, end, ({j - 1: 1.0}, {j - 1: 0.5, j: 0.5} if last else {j: 1.0})))
             t = end
         self.end = t
+
+        self._share = np.zeros((2, len(self.phases), count))  # of every foot, at the start and at the end of a phase
+        for k, p in enumerate(self.phases):
+            for share, feet in zip(self._share, p.weights):
+                share[k, list(feet)] = list(feet.values())
 
     def phase(self, t: float) -> Phase:
         for p in self.phases:
@@ -113,12 +165,9 @@ class Schedule:
         new.end = self.end - by
         return new
 
-    def weights(self, t: float) -> np.ndarray:
-        """Share of every foot in carrying the robot: the planned ZMP is ``weights @ positions``."""
-        p = self.phase(t)
-        s = float(np.clip((t - p.start) / (p.end - p.start), 0.0, 1.0))
-        w = np.zeros(self.count)
-        for share, side in ((1 - s, p.weights[0]), (s, p.weights[1])):
-            for foot, value in side.items():
-                w[foot] += share * value
-        return w
+    def weights(self, t: float | np.ndarray) -> np.ndarray:
+        """Share of every foot in carrying the robot: the planned ZMP is ``weights @ positions``. One row per time."""
+        start, end = np.array([[p.start, p.end] for p in self.phases]).T
+        k = np.minimum(np.searchsorted(end, t, side="right"), len(end) - 1)
+        s = np.clip((t - start[k]) / (end[k] - start[k]), 0.0, 1.0)[..., None]
+        return (1 - s) * self._share[0, k] + s * self._share[1, k]

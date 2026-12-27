@@ -6,8 +6,8 @@ import pytest
 
 from taloswbc import cli, experiments
 from taloswbc.experiments import Push
-from taloswbc.footsteps import Timing
 from taloswbc.model import SIDES, load_talos
+from taloswbc.reality import Reality
 from taloswbc.sim import Simulator
 from taloswbc.wbc import WholeBodyController
 
@@ -60,6 +60,8 @@ def test_standing_still_needs_the_weight_and_no_more(sim):
         sim.step(command.torque)
     load = sum(c.force for c in sim.contacts().values())
     np.testing.assert_allclose(load, [0, 0, talos.mass * 9.81], atol=2.0)
+    pressure = sum(c.moment for c in sim.contacts().values())
+    np.testing.assert_allclose([-pressure[1], pressure[0]] / load[2], wbc.com[:2], atol=2e-3)
     assert np.linalg.norm(wbc.com_velocity) < 1e-3
 
 
@@ -89,36 +91,72 @@ def test_a_step_helps_where_hips_fail():
     assert np.linalg.norm(run["com_velocity"][-1]) < 0.05
 
 
-def test_one_leg():
-    run = experiments.one_leg(duration=4)
+def test_one_leg_squats_while_the_hand_draws_circles():
+    run = experiments.one_leg()
     assert not run.fell
-    assert run["foot"][-1, 1, 2] == pytest.approx(0.15, abs=0.01)
-    assert run["load"][-1, 1] == 0
+    t, height, hand = run["t"], run["com"][:, 2], run["hand"][:, 1]
+    up = (t > 3.0) & (t < 9.0)
+    assert np.all(run["load"][up, 0] == 0)  # the left foot is in the air
+    assert run["load"][-1].min() > 300  # and carries again at the end
+    assert height[0] - height[up].min() == pytest.approx(0.18, abs=0.01)
+    drawing = (t > 3.0) & (t < 9.8)
+    radius = np.hypot(hand[drawing, 1] + 0.20, hand[drawing, 2] - 1.10)
+    assert radius.min() > 0.17 and radius.max() < 0.21
 
 
 def test_squat():
-    run = experiments.squat(duration=3)
+    run = experiments.squat()
     height = run["com"][:, 2]
     assert not run.fell
-    assert height[0] - height.min() == pytest.approx(0.18, abs=0.02)
+    assert height[0] - height.min() == pytest.approx(0.30, abs=0.02)
+    assert height[-1] == pytest.approx(height[0], abs=0.01)
 
 
 def test_walk_arrives():
-    run = experiments.walking(steps=6, length=0.25, turn=8)
+    run = experiments.walking(steps=6, length=0.4, turn=8)
     assert not run.fell
     for planned, landed in zip(run.footsteps, run.landed):
-        assert np.linalg.norm(planned.position - landed.position) < 0.03
+        assert np.linalg.norm(planned.position - landed.position) < 0.04
 
 
 def test_walk_turns_past_half_a_circle():
     """Where the angle of a foot jumps from +180 to -180 degrees, the foot must not turn all the way back."""
-    run = experiments.walking(steps=11, length=0.1, turn=22, timing=Timing(single=0.5, double=0.1))
+    run = experiments.walking(steps=11, length=0.1, turn=22)
     assert run.footsteps[-1].yaw > np.pi
     assert not run.fell
 
 
 def test_walk_takes_a_push():
-    run = experiments.walking(Push(250, angle=180, at=2.3), steps=6)
+    run = experiments.walking(Push(250, angle=180, at=1.9), steps=6)
+    assert not run.fell
+
+
+def test_pilot_walks_at_the_speed_it_is_told():
+    run = experiments.pilot("walk", [(0.2, "walk", (0.8,)), (4.2, "walk", ())], 8.0)
+    assert not run.fell
+    steady = (run["t"] > 2.7) & (run["t"] < 4.2)
+    speed = np.ptp(run["com"][steady, 0]) / np.ptp(run["t"][steady])
+    assert speed == pytest.approx(0.8, abs=0.04)
+    assert np.linalg.norm(run["com_velocity"][-1]) < 0.02
+
+
+def test_pilot_ends_one_thing_before_the_next():
+    """Told to stand on one leg in the middle of a walk, and to walk while it stands on one leg."""
+    cues = [(0.2, "walk", (0.5,)), (1.7, "balance", ("left",)), (8.0, "walk", (0.0, 0.15))]
+    run = experiments.pilot("mixed", cues, 13.0)
+    assert not run.fell
+    t = run["t"]
+    assert np.all(run["load"][(t > 6.5) & (t < 7.9), 1] == 0)
+    assert run["com"][-1, 1] > 0.15
+
+
+def test_joints_can_take_positions_too():
+    assert not experiments.stand(Push(200), ("ankle",), duration=3, interface="position").fell
+
+
+@pytest.mark.parametrize("reality", [Reality(delay=0.004), Reality(load=10.0), Reality(noise=0.02), Reality(floor=0.4)])
+def test_walk_when_the_robot_is_not_quite_as_expected(reality):
+    run = experiments.walking(steps=6, reality=reality)
     assert not run.fell
 
 

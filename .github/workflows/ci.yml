@@ -29,4 +29,15 @@ jobs:
           ruff check .
           ruff format --check .
       - name: Test
-        run: pytest -q
+        run: pytest -q -n auto
+
+  ros2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -f ros2/Dockerfile -t taloswbc .
+      - name: Drive the robot over topics
+        run: >
+          docker run --rm -e OMP_NUM_THREADS=1 taloswbc
+          bash -c "source install/setup.bash && python3 -m pytest -q src/taloswbc_ros/test"

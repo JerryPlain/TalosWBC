@@ -8,7 +8,8 @@ import numpy as np
 import pinocchio as pin
 
 from taloswbc.balance import dcm, omega
-from taloswbc.footsteps import Footstep, Schedule, Timing
+from taloswbc.footsteps import Footstep, Route, Schedule, Timing
+from taloswbc.model import SIDES
 from taloswbc.mpc import MPCConfig, WalkingMPC
 from taloswbc.swing import SwingFoot
 from taloswbc.wbc import Command, WholeBodyController
@@ -16,17 +17,21 @@ from taloswbc.wbc import Command, WholeBodyController
 
 @dataclass(frozen=True)
 class WalkConfig:
-    height: float = 0.85  # of the centre of mass; lower means longer steps, but more load on the knees [m]
+    height: float = 0.84  # of the centre of mass; lower means longer steps, but more load on the knees [m]
     step_height: float = 0.06
     replan: float = 0.02  # the MPC runs every so many seconds
     hurry: bool = True  # after a push, a foot may land earlier than planned
     hurry_error: float = 0.03  # how far the DCM has to be off for that [m]
     hurry_cost: float = 5.0  # price of landing one second earlier, squared
-    shortest_swing: float = 0.35
+    shortest_swing: float = 0.28
+    arm_swing: float = 0.35  # the hands go to and fro with this share of the distance between the feet
 
 
 class Walker:
-    """Feed it the state every millisecond, and it answers with joint torques."""
+    """Feed it the state every millisecond, and it answers with joint torques.
+
+    With a ``route`` the footsteps are planned anew each time a foot lands, for the speed that the route asks for then.
+    """
 
     def __init__(
         self,
@@ -36,11 +41,15 @@ class Walker:
         mpc: MPCConfig | None = None,
         config: WalkConfig | None = None,
         start: float = 0.0,
+        route: Route | None = None,
     ):
         self.wbc = wbc
         self.feet = feet
+        self.route = route
+        self.timing = timing or Timing()
+        self.hands_free = {s: True for s in SIDES}  # these swing; the others have something to do
         self.config = config or WalkConfig()
-        self.schedule = Schedule(len(feet), timing or Timing(), start)
+        self.schedule = Schedule(len(feet), self.timing, start)
         self.height = min(self.config.height, float(wbc.com[2]))
         self.omega = omega(self.height)
         self.mpc = WalkingMPC(wbc.talos.sole, self.height, mpc)
@@ -51,6 +60,8 @@ class Walker:
         self._start, self._start_height = start, float(wbc.com[2])
         self._next = self._last = start
         self._com, self._velocity = wbc.com[:2], wbc.com_velocity[:2]
+        self.heading = self._heading(start)
+        self._rest = {s: _turn(self.heading).T @ (wbc.hand(s) - wbc.com) for s in SIDES}
 
     def update(self, t: float, q: np.ndarray, v: np.ndarray, touching: dict[str, bool] | None = None) -> Command:
         """``touching`` tells which feet feel the floor. With it, a foot that lands early is used at once."""
@@ -62,7 +73,9 @@ class Walker:
             self._next += self.config.replan
         self._move_com(t)
         self._move_foot(t)
-        self.wbc.set_heading(self._heading(t))
+        self.heading = self._heading(t)
+        self.wbc.set_heading(self.heading)
+        self._swing_arms()
         return self.wbc.update(t, q, v)
 
     @property
@@ -119,18 +132,29 @@ class Walker:
             j, side = self._swinging, self.feet[self._swinging].side
             pose = self.wbc.foot(side)
             position = np.append(pose.translation[:2], 0.0)
-            self.wbc.add_contact(side, pin.SE3(_turn(_yaw(pose.rotation)), position))
+            self.wbc.add_contact(side, pin.SE3(_turn(yaw(pose.rotation)), position))
             self.moved[j] = position[:2] - self.feet[j].position
             self._foot = None
+            if self.route is not None:
+                self._go_on(j, phase.start)
+                phase = self.schedule.phase(t)
         if phase.swing is not None:  # lift-off
             side = self.feet[phase.swing].side
             pose = self.wbc.foot(side)
             self.wbc.remove_contact(side)
-            goal, yaw = self.feet[phase.swing].yaw, _yaw(pose.rotation)
-            yaw += 2 * np.pi * np.round((goal - yaw) / (2 * np.pi))  # take the short way round
-            here = np.array([*pose.translation[:2], yaw])
+            goal, now = self.feet[phase.swing].yaw, yaw(pose.rotation)
+            now += 2 * np.pi * np.round((goal - now) / (2 * np.pi))  # take the short way round
+            here = np.array([*pose.translation[:2], now])
             self._foot = SwingFoot(here, self._target(phase.swing), phase.start, phase.end, self.config.step_height)
         self._swinging = phase.swing
+
+    def _go_on(self, j: int, start: float) -> None:
+        """Foot ``j`` has landed: plan the way from here."""
+        feet = self.route.ahead(self.footstep(j - 1), self.footstep(j))
+        if len(feet) > 2:
+            self.feet, self.moved = feet, np.zeros((len(feet), 2))
+            self.schedule = Schedule(len(feet), self.timing, start, walking=True)
+            self._next = start
 
     def _target(self, j: int) -> np.ndarray:
         f = self.footstep(j)
@@ -156,6 +180,19 @@ class Walker:
         pose = pin.SE3(_turn(p[3]), p[:3])
         self.wbc.set_foot(self.feet[self._swinging].side, pose, [*v[:3], 0, 0, v[3]], [*a[:3], 0, 0, a[3]])
 
+    def _swing_arms(self) -> None:
+        """Each hand goes with the foot of the other side, which takes the twist out of the walk."""
+        turn = _turn(self.heading)
+        ahead = turn[:, 0]
+        gap = self.wbc.foot("left").translation - self.wbc.foot("right").translation
+        rate = self.wbc.foot_velocity("left") - self.wbc.foot_velocity("right")
+        com = np.array([*self._com, self.wbc.com[2]])
+        for side in SIDES:
+            if self.hands_free[side]:
+                share = self.config.arm_swing / 2 * (-1 if side == "left" else 1)
+                position = com + turn @ self._rest[side] + share * (ahead @ gap) * ahead
+                self.wbc.set_hand(side, position, [*self._velocity, 0.0] + share * (ahead @ rate) * ahead)
+
     def _heading(self, t: float) -> float:
         """The body faces the mean direction of the feet."""
         p = self.schedule.phase(t)
@@ -166,7 +203,7 @@ class Walker:
         return float((1 - s) * (a + b) / 2 + s * (b + c) / 2)
 
 
-def _yaw(rotation: np.ndarray) -> float:
+def yaw(rotation: np.ndarray) -> float:
     return float(np.arctan2(rotation[1, 0], rotation[0, 0]))
 
 

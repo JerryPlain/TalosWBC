@@ -27,7 +27,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "docs" / "assets"
-SCENES = 3
+SCENES = 5
 FLAGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 
 
@@ -65,10 +65,15 @@ def take(job: tuple[int, int, int, int, bool]) -> list[tuple[int, Image.Image]]:
         return [(int(i), image(page.evaluate(f"frame({i / fps})")).convert("RGB")) for i in frames]
 
 
-def portrait() -> None:
+def portraits(shots: list[dict]) -> list[Image.Image]:
+    """Moments of the recordings on a transparent ground; film.html says what a shot can ask for."""
     with studio() as page:
-        call = "portrait('walks', 'turn', 1.42, [3.3, -3.9, 1.5], [0.1, 0, 0.85])"
-        picture = image(page.evaluate(call))
+        return [image(page.evaluate("(shot) => portrait(shot)", shot)).convert("RGBA") for shot in shots]
+
+
+def portrait() -> None:
+    shot = {"file": "walks", "name": "turn", "t": 1.42, "position": [3.3, -3.9, 1.5], "target": [0.1, 0, 0.85]}
+    (picture,) = portraits([shot | {"marks": False, "arrow": False}])
     picture.crop(picture.getbbox()).save(ASSETS / "robot.png", optimize=True)
 
 
@@ -94,7 +99,7 @@ def clip(file: Path, workers: int, fps: int = 30) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fps", type=int, default=15)
-    parser.add_argument("--quality", type=int, default=50)
+    parser.add_argument("--quality", type=int, default=42)
     parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--still", type=float, nargs=2, metavar=("SCENE", "SECOND"), help="only one frame, as film.png")
     parser.add_argument("--clip", type=Path, metavar="FILE.mp4", help="the scenes without captions, as a video")
@@ -112,7 +117,7 @@ def main() -> None:
     frames = film(args.fps, args.workers)
     file = ASSETS / "film.webp"
     frames[0].save(file, save_all=True, append_images=frames[1:], duration=round(1000 / args.fps), loop=0,
-                   quality=args.quality, method=3)  # fmt: skip
+                   quality=args.quality, method=4)  # fmt: skip
     print(f"{file}: {len(frames) / args.fps:.1f} s, {file.stat().st_size / 1e6:.1f} MB")
 
 
