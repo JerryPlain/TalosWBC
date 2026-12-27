@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use TalosWBC, please cite it as below."
 type: software
-title: "TalosWBC: Unified Whole-Body Control for a Humanoid Robot"
+title: "TalosWBC: Whole-Body Humanoid Control from Push Recovery to One-Leg Squats"
 authors:
   - family-names: Zhou
     given-names: Shijie
