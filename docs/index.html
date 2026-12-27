@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TalosWBC: Whole-Body Control and MPC Walking for a Humanoid Robot</title>
+    <meta name="description" content="Push a 90 kg humanoid and see how it saves itself: with its ankles, its hips or a step. Whole-body control and model predictive walking in simulation." />
+    <meta property="og:title" content="TalosWBC: Whole-Body Control and MPC Walking for a Humanoid Robot" />
+    <meta property="og:description" content="Push a 90 kg humanoid and see how it saves itself: with its ankles, its hips or a step." />
+    <meta property="og:image" content="https://jerryplain.github.io/TalosWBC/assets/film.png" />
+    <meta name="theme-color" content="#0e141c" />
+    <link rel="icon" href="https://jerryplain.github.io/assets/img/sz-mark.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,300..700;1,8..60,300..700&display=swap" />
+    <link rel="stylesheet" href="demo/showcase.css?v=1" />
+    <link rel="stylesheet" href="demo/demo.css?v=1" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+          "./demo/stage.js": "./demo/stage.js?v=1",
+          "./demo/robot.js": "./demo/robot.js?v=1"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="bar">
+        <a class="bar__me" href="https://jerryplain.github.io/"><img src="https://jerryplain.github.io/assets/img/sz-mark.svg" alt="" />Shijie Zhou</a>
+        <nav class="bar__links">
+          <a href="https://github.com/JerryPlain/TalosWBC">Code</a>
+          <a href="https://github.com/JerryPlain/TalosWBC/blob/main/docs/method.md">Method</a>
+          <a href="#blog">Blog</a>
+        </nav>
+      </header>
+
+      <main>
+        <div class="hero">
+          <div>
+            <h1>TalosWBC</h1>
+            <p class="hero__line">A 90 kg humanoid that you can push. It answers with its ankles, its hips, or a step.</p>
+          </div>
+          <dl class="story">
+            <div>
+              <dt>Why</dt>
+              <dd>A humanoid stands on two small soles. The floor can only push back <b>inside their outline</b>, so a firm shove is enough to tip it over.</dd>
+            </div>
+            <div>
+              <dt>Goal</dt>
+              <dd>One controller for all 30 motors that keeps its balance, then walks. <b>No learning</b>: every torque follows from the physics of the robot.</dd>
+            </div>
+            <div>
+              <dt>Outcome</dt>
+              <dd><b>It takes pushes two thirds stronger</b> than with its ankles alone. On the move it puts its feet to where they catch it, instead of to where it had planned.</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="stage" id="stage" data-label="The humanoid being pushed; drag to look around">
+          <p class="stage__wait">Waking the robot</p>
+          <div class="acts acts--top">
+            <div class="seg" id="moves">
+              <button type="button" data-move="one-leg">One leg</button>
+              <button type="button" data-move="squat">Squat</button>
+              <button type="button" data-move="turn">Walk</button>
+            </div>
+          </div>
+          <div class="panel"><canvas id="dial" tabindex="0" role="application" aria-label="Direction and strength of the push. Arrow keys left and right turn it, up and down change its strength."></canvas></div>
+          <p class="hint" id="hint">Push it: aim on the dial, further out is harder</p>
+          <div class="acts">
+            <div class="seg" id="ways">
+              <button type="button" class="other" data-way="ankle">Ankles</button>
+              <button type="button" class="gold" data-way="hip">+ hips</button>
+              <button type="button" class="ours" data-way="step">+ a step</button>
+            </div>
+          </div>
+        </div>
+        <div class="under">
+          <p id="speed">&nbsp;</p>
+          <p class="key">
+            <span class="is-area">where the floor can push back</span>
+            <span style="--k: var(--ours)">where it does</span>
+            <span style="--k: var(--gold)">where the robot is heading</span>
+          </p>
+        </div>
+        <p class="fine">
+          The outline on the dial is the strongest push the robot survives. 250 N for a tenth of a second makes all of its 90 kg move at 28 cm/s. Every push here
+          plays back its own run of the simulation, 360 in all.
+        </p>
+
+        <section class="part">
+          <h2>The same push in mid-stride</h2>
+          <p class="part__line">250 N from the front, while one foot is in the air. <b class="other">Fixed footsteps</b> stick to the plan. <b class="ours">Free footsteps</b> are planned again 50 times a second, in place and in time.</p>
+          <div class="stage stage--wide" id="race" data-label="Two robots walking side by side and being pushed; drag to turn">
+            <p class="stage__wait">Loading the recordings</p>
+          </div>
+          <div class="run">
+            <input type="range" id="race-time" min="0" max="11" value="0" step="any" aria-label="Time" />
+            <output id="race-s">0 s</output>
+          </div>
+        </section>
+
+        <section class="part">
+          <h2>What each answer is worth</h2>
+          <div class="duels">
+            <div class="duel">
+              <h3>Strongest push it stands, mean of 24 directions <span>(higher is better)</span></h3>
+              <p class="ours"><b>557<small>N</small></b><em>ankles, hips and a step</em><i style="--v: 77"></i></p>
+              <p class="other"><b>331<small>N</small></b><em>ankles only</em><i style="--v: 46"></i></p>
+            </div>
+            <div class="duel">
+              <h3>The same in its weakest direction <span>(higher is better)</span></h3>
+              <p class="ours"><b>400<small>N</small></b><em>ankles, hips and a step</em><i style="--v: 56"></i></p>
+              <p class="other"><b>220<small>N</small></b><em>ankles only</em><i style="--v: 31"></i></p>
+            </div>
+            <div class="duel">
+              <h3>Falls when pushed with 250 N while walking <span>(lower is better)</span></h3>
+              <p class="ours"><b>12<small>%</small></b><em>free footsteps</em><i style="--v: 12.5"></i></p>
+              <p class="other"><b>90<small>%</small></b><em>fixed footsteps</em><i style="--v: 90"></i></p>
+            </div>
+          </div>
+          <p class="fine">
+            All in simulation. A push acts on the chest for 0.1 s. Standing: raised in steps of 10 N until the robot falls. Walking: 40 pushes, from 8 directions at 5
+            moments of a step. <a href="https://github.com/JerryPlain/TalosWBC#results">All results</a>
+          </p>
+        </section>
+
+        <section class="part blog" id="blog">
+          <div>
+            <h2>Behind the project</h2>
+            <p class="part__line">Curious about the implementation details, the dead ends, and my thoughts on where this goes next? I am writing them up on my blog.</p>
+          </div>
+          <a class="blog__go" href="https://jerryplain.github.io/blog/">
+            <span>Visit my blog<svg viewBox="0 0 16 16" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" /></svg></span>
+            <em>Post coming soon</em>
+          </a>
+        </section>
+
+        <section class="part">
+          <h2>More projects</h2>
+          <div class="more">
+          <a href="https://jerryplain.github.io/AiNexGym/">
+            <span class="more__pic"><img src="https://jerryplain.github.io/assets/img/projects/ainexgym.jpg" alt="" loading="lazy" width="960" height="600" /></span>
+            <b>AiNexGym</b>
+            <span>Reinforcement learning for a humanoid</span>
+          </a>
+          <a href="https://jerryplain.github.io/SoftTwinBench/">
+            <span class="more__pic"><img src="https://jerryplain.github.io/assets/img/projects/softtwinbench.jpg" alt="" loading="lazy" width="960" height="600" /></span>
+            <b>SoftTwinBench</b>
+            <span>Control with models learned from images</span>
+          </a>
+          <a href="https://jerryplain.github.io/DeepUS-Nav/">
+            <span class="more__pic"><img src="https://jerryplain.github.io/assets/img/projects/deepus-nav.jpg" alt="" loading="lazy" width="960" height="600" /></span>
+            <b>DeepUS-Nav</b>
+            <span>Autonomous robotic ultrasound navigation</span>
+          </a>
+          </div>
+        </section>
+      </main>
+
+      <footer class="foot">
+        <span>Shijie Zhou, 2025</span>
+        <a href="https://jerryplain.github.io/projects/">All projects</a>
+      </footer>
+    </div>
+    <script type="module" src="demo/app.js?v=1"></script>
+  </body>
+</html>

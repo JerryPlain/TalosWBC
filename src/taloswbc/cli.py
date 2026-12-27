@@ -1,0 +1,72 @@
+"""The command line: ``taloswbc stand | one-leg | squat | walk``."""
+
+from __future__ import annotations
+
+import argparse
+
+import numpy as np
+
+from taloswbc import experiments
+from taloswbc.experiments import Push, Run
+from taloswbc.mpc import MPCConfig
+from taloswbc.stand import STRATEGIES
+from taloswbc.walk import WalkConfig
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="taloswbc", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--push", type=float, default=0.0, metavar="N", help="push the torso with this force for 0.1 s")
+    common.add_argument("--angle", type=float, default=0.0, help="where to: 0 forward, 90 left, 180 back [degrees]")
+    common.add_argument("--at", type=float, default=None, help="when to push [s]")
+    common.add_argument("--gui", action="store_true", help="open the window of PyBullet")
+    common.add_argument("--save", metavar="FILE.npz", help="write everything that was measured to a file")
+
+    p = commands.add_parser("stand", parents=[common], help="stand on both feet, and take a push")
+    p.add_argument("--use", default=",".join(STRATEGIES), help="what the robot may use, for example: ankle,hip")
+    commands.add_parser("one-leg", parents=[common], help="shift the weight, lift one foot")
+    commands.add_parser("squat", parents=[common], help="go down and up again")
+    p = commands.add_parser("walk", parents=[common], help="walk")
+    p.add_argument("--steps", type=int, default=10)
+    p.add_argument("--length", type=float, default=0.25, help="metres per step")
+    p.add_argument("--turn", type=float, default=0.0, help="degrees per step")
+    p.add_argument("--fixed-steps", action="store_true", help="the controller must not move or hurry the footsteps")
+
+    args = parser.parse_args(argv)
+    default = {"stand": 0.5, "one-leg": 4.0, "squat": 1.5, "walk": 3.1}[args.command]
+    push = Push(args.push, args.angle, default if args.at is None else args.at) if args.push else None
+    if args.command == "stand":
+        run = experiments.stand(push, tuple(args.use.split(",")), gui=args.gui)
+    elif args.command == "one-leg":
+        run = experiments.one_leg(push, gui=args.gui)
+    elif args.command == "squat":
+        run = experiments.squat(push, gui=args.gui)
+    else:
+        fixed = args.fixed_steps
+        run = experiments.walking(
+            push, args.steps, args.length, args.turn, gui=args.gui,
+            mpc=MPCConfig(move_steps=not fixed), config=WalkConfig(hurry=not fixed),
+        )  # fmt: skip
+    if args.save:
+        run.save(args.save)
+    print(report(run))
+    return int(run.fell)
+
+
+def report(run: Run) -> str:
+    t, com = run["t"], run["com"]
+    lines = [f"{run.name}: {'the robot fell' if run.fell else 'the robot is on its feet'} after {t[-1]:.1f} s"]
+    if run.name == "walk":
+        distance = np.linalg.norm(np.diff(com[:, :2], axis=0), axis=1).sum()
+        off = [np.linalg.norm(a.position - b.position) for a, b in zip(run.footsteps[2:], run.landed[2:])]
+        lines.append(f"  walked {distance:.2f} m; footsteps moved by up to {100 * max(off):.1f} cm")
+    elif run.footsteps:
+        far = max(np.linalg.norm(b.position - a.position) for a, b in zip(run.footsteps[2:], run.landed[2:]))
+        lines.append(f"  took steps, the longest correction was {100 * far:.0f} cm")
+    lines.append(f"  height of the centre of mass: {com[:, 2].min():.3f} to {com[:, 2].max():.3f} m")
+    share = np.abs(run["torque"]).max(0) / experiments.load_talos().effort_limit
+    joint = experiments.load_talos().joint_names[int(share.argmax())]
+    lines.append(f"  highest torque: {100 * share.max():.0f} % of the limit, in {joint}")
+    return "\n".join(lines)

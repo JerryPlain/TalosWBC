@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "taloswbc"
+version = "0.1.0"
+description = "Whole-body control, push recovery and MPC walking for the humanoid robot TALOS, in simulation."
+readme = "README.md"
+license = "MIT"
+authors = [{name = "Shijie Zhou"}]
+requires-python = ">=3.10,<3.12"  # PyBullet has no wheels for later versions
+keywords = ["humanoid", "whole-body control", "model predictive control", "push recovery", "walking", "TSID"]
+dependencies = [
+    "numpy>=1.24",
+    "pybullet>=3.2.6",
+    "pin>=3.0",
+    "tsid>=1.8",
+    "proxsuite>=0.6",
+    "example-robot-data>=4.1",
+]
+
+[project.optional-dependencies]
+figures = ["matplotlib>=3.8", "pillow>=10", "playwright>=1.45"]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[project.scripts]
+taloswbc = "taloswbc.cli:main"
+
+[project.urls]
+Homepage = "https://jerryplain.github.io/TalosWBC/"
+Repository = "https://github.com/JerryPlain/TalosWBC"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["B905"]

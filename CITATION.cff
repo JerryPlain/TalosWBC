@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use TalosWBC, please cite it as below."
+type: software
+title: "TalosWBC: Whole-Body Control and MPC Walking for a Humanoid Robot"
+authors:
+  - family-names: Zhou
+    given-names: Shijie
+repository-code: "https://github.com/JerryPlain/TalosWBC"
+url: "https://jerryplain.github.io/TalosWBC/"
+license: MIT
+version: 0.1.0
+abstract: "TalosWBC makes the humanoid robot TALOS stand, squat, take pushes and walk in simulation. A whole-body quadratic program computes the joint torques, ankle, hip and step strategies keep the balance, and model predictive control plans and corrects the footsteps."
+keywords:
+  - "humanoid robot"
+  - "whole-body control"
+  - "model predictive control"
+  - "push recovery"
+  - "bipedal walking"
