@@ -170,7 +170,7 @@ This takes about a minute. The robot model comes with the packages, there is not
 pytest -q -n auto
 ```
 
-45 tests, from the formulas to the walking robot: 7 minutes of computing, spread over all your cores. The last line has to say `45 passed`.
+46 tests, from the formulas to the walking robot: 7 minutes of computing, spread over all your cores. The last line has to say `46 passed`.
 
 ### 3 · See every motion
 
