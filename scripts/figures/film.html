@@ -70,7 +70,8 @@
     ctx.globalAlpha = 1;
     ctx.fillStyle = "#0e141c";
     ctx.fillRect(0, 0, W, H + STRIP);
-    ctx.globalAlpha = Math.min(1, s / 0.2, (scene.to - scene.from - s) / 0.2 + 0.05);
+    const first = scene === SCENES[0]; // starts bright: it is the picture shown where animations are off
+    ctx.globalAlpha = Math.min(1, first ? 1 : s / 0.2, (scene.to - scene.from - s) / 0.2 + 0.05);
     const sky = ctx.createRadialGradient(W / 2, 0, 0, W / 2, 0, 0.75 * W);
     [[0, "#233a56"], [0.58, "#16222f"], [1, "#111a25"]].forEach(([at, c]) => sky.addColorStop(at, c));
     ctx.fillStyle = sky;
