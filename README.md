@@ -13,7 +13,7 @@
 
 <a href="https://jerryplain.github.io/TalosWBC/"><img src="docs/assets/film.webp" width="100%" alt="Twelve TALOS robots in a circle are pushed outwards at the same moment with 400 to 600 N, and all of them stay on their feet. Then one robot takes push after push from its right side, from the front and from behind. Two robots take 500 N from the front: the one that is not allowed to take a step falls, the one that takes a step stays up. The robot squats on one leg while its right hand draws circles in the air, walks at 0.8 m/s and takes a push of 250 N from the side, walks round a bend, and waves."/></a>
 
-**[Interactive demo](https://jerryplain.github.io/TalosWBC/)** · **[Method in detail](docs/method.md)**
+**[Interactive demo](https://jerryplain.github.io/TalosWBC/)** · **[Explained video](https://jerryplain.github.io/TalosWBC/#video)** · **[Method in detail](docs/method.md)**
 
 [What it can do](#what-it-can-do) · [How it works](#how-it-works) · [ROS 2](#ros-2) · [Results](#results) · [Reproduce it step by step](#reproduce-it-step-by-step) · [Towards the real robot](#future-work-from-simulation-to-the-real-robot)
 
