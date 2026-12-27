@@ -1,6 +1,7 @@
 """Measure what the README reports. Writes docs/data/results.json.
 
     python scripts/evaluate.py standing     # the strongest push the robot survives, by direction and strategy
+    python scripts/evaluate.py barrage      # push after push from random directions
     python scripts/evaluate.py walking      # pushes at every moment of a step, with fixed and with free footsteps
     python scripts/evaluate.py nominal      # accuracy and speed without a push
     python scripts/evaluate.py interfaces   # the same pushes when the joints take positions in place of torques
@@ -35,6 +36,10 @@ STANDING = {"ankle": ("ankle",), "ankle + hip": ("ankle", "hip"), "ankle + hip +
 ANGLES = np.arange(0, 360, 15)
 RESOLUTION = 10.0  # [N]
 
+BARRAGE_FORCES = [300, 350, 400, 450]
+SEQUENCES, PUSHES = 24, 6
+PAUSES = [3.2, 4.0]  # between two pushes [s]
+
 WALKING = {
     "fixed footsteps": (False, False),
     "footsteps move": (True, False),
@@ -65,6 +70,14 @@ def strongest_push(job) -> float:
             return force - RESOLUTION
         force += RESOLUTION
     return force
+
+
+def withstood(job) -> int:
+    """How many pushes of a sequence the robot survives."""
+    pause, force, angles = job
+    run = experiments.barrage([(force, angle) for angle in angles], pause, every=20)
+    came = int(np.sum(np.diff(np.any(run["push"], axis=1).astype(int)) == 1))
+    return came - run.fell
 
 
 def survives(job) -> bool:
@@ -132,6 +145,17 @@ def standing(pool) -> dict:
     return {"angles": ANGLES.tolist(), "resolution": RESOLUTION, "force": table}
 
 
+def barrage(pool) -> dict:
+    angles = np.random.default_rng(0).uniform(0, 360, (SEQUENCES, PUSHES)).round(1).tolist()
+    jobs = [(p, f, a) for p in PAUSES for f in BARRAGE_FORCES for a in angles]
+    count = np.array(list(pool.map(withstood, jobs))).reshape(len(PAUSES), len(BARRAGE_FORCES), -1)
+    for pause, rows in zip(PAUSES, count):
+        came = np.minimum(rows + 1, PUSHES).sum(1)  # the push that fells the robot is the last one
+        shares = (f"{f} N: {100 * s:.0f} %" for f, s in zip(BARRAGE_FORCES, rows.sum(1) / came))
+        print(f"  {pause} s apart, pushes survived:", ", ".join(shares), "| whole sequences:", (rows == PUSHES).sum(1))
+    return {"pauses": PAUSES, "forces": BARRAGE_FORCES, "angles": angles, "survived": count.tolist()}
+
+
 def interfaces(pool) -> dict:
     names = ["ankle", "ankle + hip + step"]
     jobs = [(name, float(angle), i) for name in names for i in INTERFACES for angle in ANGLES[::3]]
@@ -170,7 +194,8 @@ def walks(pool) -> list[dict]:
 
 
 PARTS = {
-    "standing": standing, "walking": walking, "nominal": walks, "interfaces": interfaces, "reality": reality
+    "standing": standing, "barrage": barrage, "walking": walking, "nominal": walks, "interfaces": interfaces,
+    "reality": reality,
 }  # fmt: skip
 
 if __name__ == "__main__":

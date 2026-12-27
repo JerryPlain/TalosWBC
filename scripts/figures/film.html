@@ -17,6 +17,7 @@
 </script>
 <div class="stage" id="stage"></div>
 <script type="module">
+  import * as THREE from "three";
   import { createStage } from "/docs/demo/stage.js";
   import { Actor, OTHER, OURS, loadLook, loadRuns } from "/docs/demo/robot.js";
 
@@ -25,22 +26,50 @@
   const [W, H, STRIP] = plain ? [1472, 920, 0] : [1200, 590, 84];
   Object.assign(document.getElementById("stage").style, { width: `${W}px`, height: `${H}px` });
   const push = (angle, force) => (r) => r.angle === angle && r.force === force;
+  /** Twelve robots in a circle. Each is pushed outwards, with the most that it takes in this direction. */
+  const ring = (radius) =>
+    Array.from({ length: 12 }, (_, i) => {
+      const at = (i * Math.PI) / 6;
+      const strongest = (r, _, all) => r.angle === 30 * i && !r.fell && !all.some((o) => o.angle === r.angle && !o.fell && o.force > r.force);
+      return { file: "push-step", pick: strongest, x: radius * Math.cos(at), y: radius * Math.sin(at) };
+    });
+  /** The same push for two robots, side by side. `words` go into the caption. */
+  const pair = (apart, ...two) => two.map(([file, pick, words], i) => ({ file, pick, words, y: (i ? 1 : -1) * apart, accent: i ? OURS : OTHER }));
   // The camera stands at `angle` degrees around the robot, 0 is straight ahead of it, and goes from the first value to
-  // the second. It keeps its distance from a robot that walks.
+  // the second; `distance` may do the same. It keeps its distance from a robot that walks. What needs a caption to make sense is only in the README.
+  // `slow`: around these pushes the film runs at a quarter of the speed.
+  const barrage = (k, angle, more) => ({ title: "One robot, push after push, 380 to 600 N", file: "barrage", from: 0.2 + 3.2 * k, to: 2.75 + 3.2 * k, slow: 0.5 + 3.2 * k, angle, distance: [5.2, 4.3], height: 1.15, aim: 0.88, ...more });
   const SCENES = [
-    { title: "One leg, two squats, three circles", from: 3.0, to: 8.2, angle: [-50, -22], distance: 4.5, height: 1.45, aim: 0.8, shift: 0.1 },
-    { title: "0.8 m/s, and a push of 250 N", from: 16.9, to: 20.7, angle: [-38, -62], distance: 5.4, height: 1.75, aim: 0.74, shift: 0.35 },
-    { title: "Steered by velocity commands", from: 21.4, to: 25.4, angle: [-48, -8], distance: 5.8, height: 2.7, aim: 0.62, shift: 0.2 },
-    { title: "500 N from the front", from: 0, to: 3.1, angle: [-34, -44], distance: 5.8, height: 1.8, aim: 0.8, apart: 0.8, pair: [["push-hip", push(180, 500), "ankles and hips"], ["push-step", push(180, 500), "ankles, hips and a step"]] },
-    { title: "Hands follow any point", from: 32.0, to: 34.6, angle: [156, 140], distance: 5.0, height: 1.6, aim: 0.85, shift: 0 },
-  ];
-  window.scenes = SCENES.length;
+    { title: "Pushed to twelve sides at once, 400 to 600 N each", from: -0.35, to: 2.6, slow: 0.2, angle: [-46, -14], distance: plain ? [9.6, 11] : [10.4, 11.8], height: 7.2, aim: 0.4, shadow: 5.6, cast: ring(2.5) },
+    barrage(3, [-20, -34]),
+    barrage(4, [-66, -52]),
+    barrage(5, [-128, -112]),
+    { title: "The same push of 500 N", readme: true, from: -0.3, to: 3.1, slow: 0.2, angle: [-34, -44], distance: 5.8, height: 1.8, aim: 0.8, cast: pair(0.8, ["push-hip", push(180, 500), "without a step: it falls"], ["push-step", push(180, 500), "with a step: it stays up"]) },
+    { title: "One leg, two squats, three circles", from: 3.7, to: 7.8, angle: [-50, -22], distance: 4.5, height: 1.45, aim: 0.8, shift: 0.1 },
+    { title: "0.8 m/s, and a push of 250 N", from: 17.6, to: 20.3, slow: 18.55, angle: [-38, -62], distance: 5.0, height: 1.4, aim: 0.78, shift: 0.35 },
+    { title: "Steered by velocity commands", from: 22.4, to: 25.2, angle: [-40, -8], distance: 5.0, height: 2.2, aim: 0.68, shift: 0.2 },
+    { title: "Hands follow any point", from: 32.2, to: 34.5, angle: [156, 140], distance: 5.0, height: 1.6, aim: 0.85, shift: 0 },
+  ].filter((s) => !(plain && s.readme));
+  /** How fast time passes in a scene: 1, and a quarter while a push begins to act. */
+  const speed = (s, t) => {
+    if (s.slow === undefined) return 1;
+    const out = Math.max(0, s.slow - 0.06 - t, t - s.slow - 0.3); // seconds outside of the slow part
+    const k = Math.min(1, out / 0.12);
+    return 0.25 + 0.75 * k * k * (3 - 2 * k);
+  };
+  /** The seconds of the recording at `fps` pictures a second. */
+  const clock = (s, fps) => {
+    const times = [];
+    for (let t = s.from, n = 0; t < s.to; t += speed(s, t) / fps / 20, n++) if (n % 20 === 0) times.push(t);
+    return times;
+  };
+  window.scenes = (fps) => SCENES.map((s) => ({ frames: clock(s, fps).length, robots: s.cast?.length ?? 1 }));
   await Promise.all([400, 600].map((w) => document.fonts.load(`${w} 20px "Source Serif 4"`)));
   const look = await loadLook();
   const out = document.createElement("canvas");
   Object.assign(out, { width: W, height: H + STRIP });
   const ctx = out.getContext("2d");
-  let stage, ground, actors, scene;
+  let stage, ground, rim, actors, scene, times;
 
   /** Where the robot is, without the swaying of the steps. */
   function place(recording, t) {
@@ -53,36 +82,45 @@
     return sum;
   }
 
-  /** Set up scene `k`; returns how long it is. */
-  window.open_scene = async (k) => {
+  /** Set up scene `k`. */
+  window.open_scene = async (k, fps) => {
     scene = SCENES[k];
+    times = clock(scene, fps);
     document.getElementById("stage").replaceChildren();
-    stage = createStage(document.getElementById("stage"), { position: [4, -3, 2], target: [0, 0, 0.8], fov: 23, shadow: 3.2, light: [1.4, -2.4, 5], aspect: 2 });
+    stage = createStage(document.getElementById("stage"), { position: [4, -3, 2], target: [0, 0, 0.8], fov: 23, shadow: scene.shadow ?? 3.2, light: [1.4, -2.4, 5], aspect: 2 });
     stage.key.shadow.normalBias = 0.02;
     ground = stage.floor({ square: 0.5, radius: 9 });
-    const cast = scene.pair ?? [["tour", () => true]];
+    rim = new THREE.DirectionalLight("#9ccbff", 1.7); // from behind: it draws the outline of the dark limbs
+    stage.scene.add(rim, rim.target);
+    const cast = scene.cast ?? [{ file: scene.file ?? "tour", pick: () => true }];
     actors = await Promise.all(
-      cast.map(async ([file, pick], i) => {
-        const pair = cast.length > 1;
-        const actor = new Actor(look, stage.scene, { y: pair ? (i ? 1 : -1) * scene.apart : 0, accent: pair ? (i ? OURS : OTHER) : null });
+      cast.map(async ({ file, pick, x, y, accent }) => {
+        const actor = new Actor(look, stage.scene, { x, y, accent });
         actor.play((await loadRuns(file)).find(pick));
-        if (actor.recording.push) actor.show(actor.recording.push.at); // the arrow stays where the push began
+        for (const colour of [actor.arrow.material.color, actor.arrow.material.emissive]) colour.set("#ff5a5f");
         return actor;
       }),
     );
-    return scene.to - scene.from;
   };
 
-  /** The frame `s` seconds into the scene, as a PNG. */
-  window.frame = (s) => {
-    const t = scene.from + s;
+  /** Frame `i` of the scene, as a PNG. */
+  window.frame = (i, fps) => {
+    const t = times[i];
     const { recording } = actors[0];
-    const [px, py] = scene.pair ? [0, 0] : place(recording, t);
-    for (const a of actors) a.show(Math.min(t, a.recording.duration));
+    const [px, py] = scene.cast ? [0, 0] : place(recording, t);
+    for (const a of actors) {
+      const last = a.recording.pushAt(t);
+      if (last && t > last.at) a.show(last.at); // the arrow stays where the push began
+      a.show(Math.min(t, a.recording.duration));
+    }
     const { camera, key, renderer } = stage;
-    const k = s / (scene.to - scene.from);
+    const k = i / times.length;
     const angle = ((scene.angle[0] + (scene.angle[1] - scene.angle[0]) * k * k * (3 - 2 * k)) * Math.PI) / 180;
-    camera.position.set(px + scene.distance * Math.cos(angle), py + scene.distance * Math.sin(angle), scene.height);
+    const [near, far] = [scene.distance].flat();
+    const distance = near + ((far ?? near) - near) * k;
+    camera.position.set(px + distance * Math.cos(angle), py + distance * Math.sin(angle), scene.height);
+    rim.position.set(px - 4 * Math.cos(angle - 0.5), py - 4 * Math.sin(angle - 0.5), 3.4);
+    rim.target.position.set(px, py, 0.8);
     camera.lookAt(px + (scene.shift ?? 0), py, scene.aim);
     key.target.position.set(px, py, scene.aim);
     key.position.set(px + 1.6 * Math.cos(angle - 0.7), py + 2.8 * Math.sin(angle - 0.4), scene.aim + 5);
@@ -93,7 +131,7 @@
     ctx.fillStyle = "#0e141c";
     ctx.fillRect(0, 0, W, H + STRIP);
     // only the video fades between scenes: an animated WebP keeps dark blocks of a fade in its next frames
-    if (plain) ctx.globalAlpha = Math.min(1, scene === SCENES[0] ? 1 : s / 0.2, (scene.to - scene.from - s) / 0.2 + 0.05);
+    if (plain) ctx.globalAlpha = Math.min(1, scene === SCENES[0] || scene.file ? 1 : i / fps / 0.2, scene.file && scene !== SCENES[3] ? 1 : (times.length - i) / fps / 0.2 + 0.05);
     const sky = ctx.createRadialGradient(W / 2, 0, 0, W / 2, 0, 0.75 * W);
     [[0, "#233a56"], [0.58, "#16222f"], [1, "#111a25"]].forEach(([at, c]) => sky.addColorStop(at, c));
     ctx.fillStyle = sky;
@@ -107,8 +145,9 @@
     ctx.fillText(scene.title, 36, y);
     ctx.font = '400 25px "Source Serif 4"';
     let right = W - 36;
-    for (const i of scene.pair ? [1, 0] : []) {
-      const words = scene.pair[i][2];
+    const two = scene.cast?.filter((c) => c.words) ?? [];
+    for (const i of two.keys().toArray().reverse()) {
+      const { words } = two[i];
       right -= ctx.measureText(words).width;
       ctx.fillStyle = "rgb(255 255 255 / 0.8)";
       ctx.fillText(words, right, y);

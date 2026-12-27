@@ -1,4 +1,4 @@
-"""The command line: ``taloswbc tour | stand | one-leg | squat | walk``."""
+"""The command line: ``taloswbc tour | stand | barrage | one-leg | squat | walk``."""
 
 from __future__ import annotations
 
@@ -17,15 +17,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="taloswbc", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
-    common = argparse.ArgumentParser(add_help=False)
+    output = argparse.ArgumentParser(add_help=False)
+    output.add_argument("--gui", action="store_true", help="open the window of PyBullet")
+    output.add_argument("--save", metavar="FILE.npz", help="write everything that was measured to a file")
+    common = argparse.ArgumentParser(add_help=False, parents=[output])
     common.add_argument("--push", type=float, default=0.0, metavar="N", help="push the torso with this force for 0.1 s")
     common.add_argument("--angle", type=float, default=0.0, help="where to: 0 forward, 90 left, 180 back [degrees]")
     common.add_argument("--at", type=float, default=None, help="when to push [s]")
-    common.add_argument("--gui", action="store_true", help="open the window of PyBullet")
-    common.add_argument("--save", metavar="FILE.npz", help="write everything that was measured to a file")
 
     p = commands.add_parser("stand", parents=[common], help="stand on both feet, and take a push")
     p.add_argument("--use", default=",".join(STRATEGIES), help="what the robot may use, for example: ankle,hip")
+    commands.add_parser("barrage", parents=[output], help="six pushes of up to 600 N from all sides, 3.2 s apart")
     p = commands.add_parser("one-leg", parents=[common], help="squat on one leg and draw circles with the right hand")
     p.add_argument("--side", choices=["left", "right"], default="right", help="the leg to stand on")
     p.add_argument("--depth", type=float, default=0.18, help="of the squats [m]")
@@ -39,9 +41,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--fixed-steps", action="store_true", help="the controller must not move or hurry the footsteps")
 
     args = parser.parse_args(argv)
-    default = {"stand": 0.5, "one-leg": 5.0, "squat": 1.5, "walk": 2.4, "tour": 16.0}[args.command]
-    push = Push(args.push, args.angle, default if args.at is None else args.at) if args.push else None
-    if args.command == "stand":
+    push = None
+    if getattr(args, "push", 0.0):
+        default = {"stand": 0.5, "one-leg": 5.0, "squat": 1.5, "walk": 2.4, "tour": 16.0}[args.command]
+        push = Push(args.push, args.angle, default if args.at is None else args.at)
+    if args.command == "barrage":
+        run = experiments.barrage(gui=args.gui)
+    elif args.command == "stand":
         run = experiments.stand(push, tuple(args.use.split(",")), gui=args.gui)
     elif args.command == "one-leg":
         run = experiments.one_leg(push, args.side, args.depth, gui=args.gui)

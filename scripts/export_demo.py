@@ -2,6 +2,7 @@
 
     python scripts/export_demo.py robot --menagerie path/to/mujoco_menagerie
     python scripts/export_demo.py pushes     # recordings of the standing robot: 12 directions, 10 forces, 3 strategies
+                                             # and one robot that is pushed again and again
     python scripts/export_demo.py walks      # recordings of the walk, of the poses, and of the tour
 
 The look of the robot comes from the TALOS model in MuJoCo Menagerie (Apache-2.0), its motion from this repository. The
@@ -210,15 +211,23 @@ def record_walk(job):
 
 def record_pilot(name: str):
     """One of the runs with a pilot, together with the footprints it leaves: when, where, which way."""
-    run = {"tour": experiments.tour, "one-leg": experiments.one_leg, "squat": experiments.squat}[name](every=EVERY)
+    make = {"tour": experiments.tour, "one-leg": experiments.one_leg, "squat": experiments.squat}
+    run = (make | {"barrage": experiments.barrage})[name](every=EVERY)
     run.log["ahead"][:, :, 0] = np.isfinite(run["ahead"][:, :, 0])
-    push = np.flatnonzero(np.any(run["push"], axis=1))
+    pushed = np.any(run["push"], axis=1)
+    push = np.flatnonzero(pushed & ~np.append(False, pushed[:-1]))
     meta = {"name": name, "more": ("hand", "hand_busy", "ahead", "preview"), "held": HELD, "prints": prints(run)}
     if len(push):
-        x, y, _ = run["push"][push[0]]
-        at = round(float(run["t"][push[0]]), 3)
-        meta["push"] = {"force": round(float(np.hypot(x, y))), "angle": float(np.degrees(np.arctan2(y, x))), "at": at}
+        meta["push"] = shove(run, push[0])
+    if len(push) > 1:
+        meta["pushes"] = [shove(run, k) for k in push]
     return meta, run
+
+
+def shove(run, k: int) -> dict:
+    x, y, _ = run["push"][k]
+    at = round(float(run["t"][k]), 3)
+    return {"force": round(float(np.hypot(x, y))), "angle": float(np.degrees(np.arctan2(y, x))), "at": at}
 
 
 def prints(run) -> list[list[float]]:
@@ -235,6 +244,7 @@ def export_pushes(pool) -> None:
     for name in STRATEGIES:
         jobs = [(name, a, f) for a in ANGLES for f in FORCES]
         pack(list(pool.map(record_push, jobs)), f"push-{name}")
+    pack([record_pilot("barrage")], "barrage")
 
 
 def export_walks(pool) -> None:

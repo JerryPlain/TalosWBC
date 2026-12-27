@@ -20,6 +20,7 @@ from taloswbc.walk import WalkConfig, Walker, yaw
 from taloswbc.wbc import Gains, WholeBodyController
 
 AHEAD = 6  # so many footsteps of a pilot are logged
+BARRAGE = [(600, 150), (380, 270), (600, 330), (380, 90), (600, 180), (600, 0)]  # force [N], and where to [degrees]
 
 
 @dataclass(frozen=True)
@@ -205,6 +206,12 @@ def one_leg(push: Push | None = None, side: str = "right", depth: float = 0.18, 
 
 def squat(push: Push | None = None, depth: float = 0.30, **options) -> Run:
     return pilot("squat", [(0.5, "lower", (depth,)), (2.2, "lower", (0.0,))], 4.0, push, **options)
+
+
+def barrage(pushes=BARRAGE, pause: float = 3.2, **options) -> Run:
+    """Push after push, from all sides, with just enough time between them to come to a stand."""
+    cues = [(0.5 + pause * k, "push", push) for k, push in enumerate(pushes)]
+    return pilot("barrage", cues, 1.0 + pause * len(pushes), **options)
 
 
 def tour(push: Push | None = None, **options) -> Run:

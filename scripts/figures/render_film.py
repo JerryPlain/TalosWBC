@@ -27,7 +27,6 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "docs" / "assets"
-SCENES = 5
 FLAGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 
 
@@ -60,9 +59,10 @@ def take(job: tuple[int, int, int, int, bool]) -> list[tuple[int, Image.Image]]:
     """Part ``part`` of ``parts`` of a scene."""
     scene, part, parts, fps, plain = job
     with studio(plain) as page:
-        length = page.evaluate(f"open_scene({scene})")
-        frames = np.array_split(np.arange(round(length * fps)), parts)[part]
-        return [(int(i), image(page.evaluate(f"frame({i / fps})")).convert("RGB")) for i in frames]
+        count = page.evaluate(f"scenes({fps})[{scene}].frames")
+        page.evaluate(f"open_scene({scene}, {fps})")
+        frames = np.array_split(np.arange(count), parts)[part]
+        return [(int(i), image(page.evaluate(f"frame({i}, {fps})")).convert("RGB")) for i in frames]
 
 
 def portraits(shots: list[dict]) -> list[Image.Image]:
@@ -78,8 +78,10 @@ def portrait() -> None:
 
 
 def film(fps: int, workers: int, plain: bool = False) -> list[Image.Image]:
-    parts = max(1, workers // SCENES)
-    jobs = [(scene, part, parts, fps, plain) for scene in range(SCENES) for part in range(parts)]
+    with studio(plain) as page:
+        work = np.array([s["frames"] * (2 + s["robots"]) for s in page.evaluate(f"scenes({fps})")])
+    parts = np.maximum(1, np.round(workers * work / work.sum())).astype(int).tolist()
+    jobs = [(scene, part, count, fps, plain) for scene, count in enumerate(parts) for part in range(count)]
     with concurrent.futures.ProcessPoolExecutor(workers) as pool:
         return [frame for piece in pool.map(take, jobs) for _, frame in piece]
 
@@ -99,9 +101,9 @@ def clip(file: Path, workers: int, fps: int = 30) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fps", type=int, default=15)
-    parser.add_argument("--quality", type=int, default=42)
+    parser.add_argument("--quality", type=int, default=34)
     parser.add_argument("--workers", type=int, default=12)
-    parser.add_argument("--still", type=float, nargs=2, metavar=("SCENE", "SECOND"), help="only one frame, as film.png")
+    parser.add_argument("--still", type=int, nargs=2, metavar=("SCENE", "FRAME"), help="only one frame, as film.png")
     parser.add_argument("--clip", type=Path, metavar="FILE.mp4", help="the scenes without captions, as a video")
     args = parser.parse_args()
     if args.clip:
@@ -110,8 +112,9 @@ def main() -> None:
     ASSETS.mkdir(parents=True, exist_ok=True)
     if args.still:
         with studio() as page:
-            page.evaluate(f"open_scene({int(args.still[0])})")
-            image(page.evaluate(f"frame({args.still[1]})")).convert("RGB").save(ASSETS / "film.png", optimize=True)
+            page.evaluate(f"open_scene({args.still[0]}, {args.fps})")
+            still = image(page.evaluate(f"frame({args.still[1]}, {args.fps})"))
+            still.convert("RGB").save(ASSETS / "film.png", optimize=True)
         return
     portrait()
     frames = film(args.fps, args.workers)

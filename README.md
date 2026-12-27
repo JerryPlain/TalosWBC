@@ -11,7 +11,7 @@
 [![Tests](https://github.com/JerryPlain/TalosWBC/actions/workflows/ci.yml/badge.svg)](https://github.com/JerryPlain/TalosWBC/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-<a href="https://jerryplain.github.io/TalosWBC/"><img src="docs/assets/film.webp" width="100%" alt="The humanoid robot TALOS squats on one leg while its right hand draws circles in the air. It walks at 0.8 m/s and takes a push of 250 N from the side. It walks round a bend. Two robots take 500 N from the front: with ankles and hips one falls, the other takes a step and stays up. At the end it waves."/></a>
+<a href="https://jerryplain.github.io/TalosWBC/"><img src="docs/assets/film.webp" width="100%" alt="Twelve TALOS robots in a circle are pushed outwards at the same moment with 400 to 600 N, and all of them stay on their feet. Then one robot takes push after push from its right side, from the front and from behind. Two robots take 500 N from the front: the one that is not allowed to take a step falls, the one that takes a step stays up. The robot squats on one leg while its right hand draws circles in the air, walks at 0.8 m/s and takes a push of 250 N from the side, walks round a bend, and waves."/></a>
 
 **[Interactive demo](https://jerryplain.github.io/TalosWBC/)** · **[Method in detail](docs/method.md)**
 
@@ -33,7 +33,8 @@ Nothing is learned: every torque comes out of two small optimization problems th
   robot finishes one thing before it begins the next.
 - **Hands and legs at the same time.** It squats on one leg while a hand draws circles 40 cm across.
 - **It walks at 0.8 m/s**, and also back, sideways and round bends. The footsteps follow the speed that is asked for, and it can change at any time.
-- **It takes pushes.** It shifts the pressure under its feet, throws its upper body, or takes a step, and it escalates by itself.
+- **It takes hard pushes from every side.** It shifts the pressure under its feet, throws its upper body, or takes a step, and it escalates by itself.
+  Standing, it survives 400 N from any direction and up to 670 N from the best one.
 - **It speaks ROS 2.** Simulator and controller are separate nodes. Drag a ball in RViz, and the hand follows.
 - **Small, and measured.** About 2,100 lines of Python and 550 more for ROS 2. Every ability has been switched on and off against thousands of pushes.
 
@@ -123,6 +124,10 @@ A push acts on the chest for 0.1 s: 250 N make the whole robot 28 cm/s faster.
 
 <sub>Standing: 24 directions, the force rises by 10 N until the robot falls. Walking: 40 pushes per cell, from 8 directions at 5 moments of a step.</sub>
 
+**Push after push.** The robot stands and takes six pushes in a row, each from a random direction, in 24 different sequences. With 4 s between them it
+survives 431 of 432 pushes of 300 to 400 N. With 3.2 s it is 409 of 416, because the next push may arrive before the robot has recovered from the last one.
+At 450 N about every fifth push knocks it over, nearly always one from the side.
+
 **It does not take much to save a walk.** Both robots are pushed to the left while the left foot is in the air. One puts its foot down where it had planned
 to, and falls two steps later. The other lands 0.04 s earlier and 3 cm further left:
 
@@ -182,6 +187,7 @@ Each command simulates one motion and prints what happened. That takes about as 
 | `taloswbc stand --push 250` | the hips save it |
 | `taloswbc stand --push 500 --angle 180 --use ankle,hip` | **it falls**: too much for the hips |
 | `taloswbc stand --push 500 --angle 180` | it takes steps back and stays up |
+| `taloswbc barrage` | six pushes of up to 600 N from all sides, one every 3.2 s; it stays up |
 | `taloswbc walk --push 250 --angle 180 --at 1.95 --fixed-steps` | **it falls** |
 | `taloswbc walk --push 250 --angle 180 --at 1.95` | it is thrown back, and walks on |
 
@@ -214,12 +220,13 @@ A repetition in a new environment, with another version of Python, gave all of t
 | command | what it measures | on a server with 96 processes |
 |---|---|:---:|
 | `python scripts/evaluate.py standing` | strongest push, 24 directions, 3 sets of strategies | 4 min |
+| `python scripts/evaluate.py barrage` | six pushes in a row, 24 random sequences, 4 forces, 2 pauses | 1 min |
 | `python scripts/evaluate.py walking` | 840 pushes in mid-stride | 1 min |
 | `python scripts/evaluate.py nominal` | speed, accuracy and torques without a push | 10 s |
 | `python scripts/evaluate.py interfaces` | torques against positions | 5 min |
 | `python scripts/evaluate.py reality` | how much delay, noise, weakness, load and slip the walk bears | 10 s |
 
-`python scripts/evaluate.py` runs all of them: about 6 core-hours, so some 45 minutes on 8 cores. `--jobs 4` leaves some cores free.
+`python scripts/evaluate.py` runs all of them: about 7 core-hours, so some 55 minutes on 8 cores. `--jobs 4` leaves some cores free.
 
 ### 5 · Draw the figures, the film and the demo page
 

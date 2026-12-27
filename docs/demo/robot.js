@@ -46,6 +46,10 @@ export class Recording {
     }
     this.push ??= meta.force ? { force: meta.force, angle: meta.angle, at: 0.2 } : null;
   }
+  /** The push that is about to come at that second, or the last one there was. */
+  pushAt(t) {
+    return this.pushes?.findLast((p) => p.at <= t + 0.15) ?? this.push;
+  }
   state(t) {
     const x = Math.min(this.frames - 1.001, Math.max(0, t / this.dt));
     const i = Math.floor(x);
@@ -360,9 +364,9 @@ export class Arrow {
 
 /** A robot with its marks, playing recordings at its own place on the floor. */
 export class Actor {
-  constructor(look, scene, { y = 0, accent = null, marks = true } = {}) {
+  constructor(look, scene, { x = 0, y = 0, accent = null, marks = true } = {}) {
     this.place = new THREE.Group();
-    this.place.position.y = y;
+    this.place.position.set(x, y, 0);
     scene.add(this.place);
     this.accent = accent;
     this.robot = new Robot(look, this.place, accent);
@@ -395,7 +399,7 @@ export class Actor {
     this.marks?.show(state, this.robot, this.place.position);
     this.track?.show(state, t);
     this.trail?.show(t);
-    this.arrow.show(this.recording.push, t, this.robot.chest, this.place.position);
+    this.arrow.show(this.recording.pushAt(t), t, this.robot.chest, this.place.position);
     return state;
   }
 }

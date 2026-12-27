@@ -91,6 +91,14 @@ def test_a_step_helps_where_hips_fail():
     assert np.linalg.norm(run["com_velocity"][-1]) < 0.05
 
 
+def test_it_takes_push_after_push():
+    run = experiments.barrage([(500, 180), (350, 270), (500, 0)], pause=3.5)
+    assert not run.fell
+    for start in (0.5, 7.5):  # when pushed back and ahead, it lifts a foot
+        soon = (run["t"] > start) & (run["t"] < start + 1.5)
+        assert run["load"][soon].min() == 0
+
+
 def test_one_leg_squats_while_the_hand_draws_circles():
     run = experiments.one_leg()
     assert not run.fell
