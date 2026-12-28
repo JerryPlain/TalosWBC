@@ -5,7 +5,7 @@ settles by itself, and one that runs away from the ZMP, the DCM ``xi``::
 
     d(xi)/dt = omega * (xi - zmp)
 
-Only the second half needs a plan. Fifty times a second a small quadratic program looks 1.6 s ahead and chooses
+Only the second half needs a plan. Fifty times a second a small quadratic program looks 1.5 s ahead and chooses
 
 * where in the sole the floor should push back (the ZMP), and
 * how far the next footsteps should move from the plan,

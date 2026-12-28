@@ -46,8 +46,9 @@ Nothing is learned: every torque comes out of two small optimization problems th
 can stop even if no command ever comes again.
 
 **b · Balance.** What decides is the *divergent component of motion* (DCM), also called the capture point: the centre of mass plus its speed times
-$\sqrt{h/g}$. That is where the robot is falling to. A model predictive controller looks 1.5 s ahead and chooses where in the soles the floor should push,
-and how far the next footsteps move. After a push it also tries to land the foot earlier.
+$\sqrt{h/g}$. That is where the robot is falling to. It runs away from the *zero-moment point* (ZMP), the point in the soles where the floor pushes back.
+A model predictive controller looks 1.5 s ahead and chooses the ZMP, and how far the next footsteps move. After a push it also tries to land the foot
+earlier.
 
 **c · Whole body.** The [TSID](https://github.com/stack-of-tasks/tsid) library turns the tasks into one quadratic program over the accelerations of all joints
 and the contact forces. Tasks compete by weight. The equations of motion, friction cones and torque limits do not compete, they hold.

@@ -14,7 +14,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,300..700;1,8..60,300..700&display=swap" />
     <link rel="stylesheet" href="demo/showcase.css?v=d87dbe57ab" />
-    <link rel="stylesheet" href="demo/demo.css?v=3" />
+    <link rel="stylesheet" href="demo/demo.css?v=4" />
     <script type="importmap">
       {
         "imports": {
@@ -43,7 +43,7 @@
           <div>
             <h1>TalosWBC</h1>
             <p class="hero__line">A 90 kg humanoid under one controller. It squats on one leg, draws in the air, walks, and you can push it.</p>
-            <a class="watch" href="#video"><i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.6v12.8L14 8z" /></svg></i>Watch it explained <span>2:19</span></a>
+            <a class="watch" href="#video"><i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.6v12.8L14 8z" /></svg></i>Watch it explained <span>3:00</span></a>
           </div>
           <dl class="story">
             <div>
@@ -84,9 +84,9 @@
         <div class="under">
           <p id="speed">&nbsp;</p>
           <p class="key">
-            <span class="is-area">where the floor can push back</span>
-            <span style="--k: var(--ours)">where it does</span>
-            <span style="--k: var(--gold)">where the robot is heading</span>
+            <span class="is-area"><b>support polygon</b>, where the floor can push back</span>
+            <span style="--k: var(--ours)"><b>ZMP</b>, where it does</span>
+            <span style="--k: var(--gold)"><b>DCM</b>, where the robot is falling to</span>
           </p>
         </div>
         <p class="fine">
@@ -98,9 +98,48 @@
           <h2>The project, explained</h2>
           <p class="part__line">What the problem is, how it is solved, and what comes out of it. With a voice, and with captions.</p>
           <div class="told">
-            <video controls playsinline preload="none" width="1920" height="1080" poster="assets/explained.jpg?v=b0031347" src="assets/explained.mp4?v=b0031347"></video>
+            <video controls playsinline preload="none" width="1920" height="1080" poster="assets/explained.jpg?v=49142bef" src="assets/explained.mp4?v=49142bef"></video>
             <button type="button" aria-label="Play the video"><i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.6v12.8L14 8z" /></svg></i></button>
           </div>
+        </section>
+
+        <section class="part" id="how">
+          <h2>How it works</h2>
+          <p class="part__line">One rule of physics, and two small optimization problems on top of it. Nothing is learned.</p>
+          <div class="how">
+            <article>
+              <img src="assets/how-balance.webp" width="900" height="714" loading="lazy" alt="The robot from the side, pushed from behind. A line runs from its center of mass down to the ZMP under its toes. The DCM lies between the two. Next to it, the same three points between the soles, from above." />
+              <div>
+                <h3>Balance: ZMP and DCM</h3>
+                <p>For its balance, the robot is an <b>inverted pendulum</b>: one mass on a thin leg. The leg stands where the floor pushes back, on the <b style="--c: var(--ours)">zero-moment point (ZMP)</b>. It can never leave the soles.</p>
+                <p>The robot is falling towards its <b style="--c: var(--gold)">divergent component of motion (DCM)</b>: position plus speed over ω. The DCM runs away from the ZMP, twice as far every 0.2 s. So the ankles put the ZMP on its far side, and push it back. Beyond the soles they cannot follow: then the hips swing, or the robot takes a step.</p>
+                <img class="eq" src="assets/eq-dcm.svg" width="342" height="42" alt="The DCM xi equals the position c plus the speed c-dot over omega. Its rate of change is omega times xi minus the ZMP p." />
+              </div>
+            </article>
+            <article>
+              <img src="assets/how-plan.webp" width="900" height="650" loading="lazy" alt="The plan from above, just after a push from the left: the next footsteps have moved away from the planned ones, to where the predicted path of the DCM leads." />
+              <div>
+                <h3>Where to step: model predictive control</h3>
+                <p>50 times a second, the <b>MPC</b> plans the next 1.5 seconds: 30 ZMPs, and how far the coming footsteps move. Every ZMP has to be inside a foot, and the DCM has to end where the walk can go on.</p>
+                <p>In the picture, a push from the left has just thrown the DCM off its path. One plan later, the footsteps are where they catch it.</p>
+                <img class="eq" src="assets/eq-plan.svg" width="450" height="40" alt="The DCM of the next moment, xi k plus one, equals e to the omega T times xi k plus one minus e to the omega T times the ZMP p k, with p k inside a foot." />
+              </div>
+            </article>
+            <article>
+              <img src="assets/how-body.webp" width="900" height="714" loading="lazy" alt="The robot squats on one leg and draws a circle. Its tasks with their weights: standing foot ten thousand, center of mass one thousand, foot in the air twenty, hand two, posture one hundredth." />
+              <div>
+                <h3>All joints: whole-body control</h3>
+                <p>1,000 times a second, a <b>quadratic program (QP)</b> turns the plan into 30 joint torques. Every goal is a task with a <b style="--c: var(--gold)">weight</b>: the standing foot counts most, the posture least.</p>
+                <p>The equations of motion, the friction of the floor and the limits of the motors are no tasks. They always hold.</p>
+                <img class="eq" src="assets/eq-body.svg" width="326" height="65" alt="Minimize over accelerations v-dot and contact forces lambda the weighted sum of squared task errors." />
+                <p class="eqs">
+                  <img class="eq" src="assets/eq-motion.svg" width="239" height="38" alt="The equations of motion hold: M v-dot plus b equals the joint torques tau plus the contact forces lambda." />
+                  <img class="eq" src="assets/eq-limits.svg" width="362" height="36" alt="The contact forces stay in their friction cones, and the torques within their limits." />
+                </p>
+              </div>
+            </article>
+          </div>
+          <p class="fine"><a href="https://github.com/JerryPlain/TalosWBC/blob/main/docs/method.md">The method in detail</a></p>
         </section>
 
         <section class="part">
