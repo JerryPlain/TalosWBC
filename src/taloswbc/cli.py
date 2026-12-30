@@ -18,8 +18,9 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
 
     output = argparse.ArgumentParser(add_help=False)
-    output.add_argument("--gui", action="store_true", help="open the window of PyBullet")
+    output.add_argument("--gui", action="store_true", help="open the window of the physics engine")
     output.add_argument("--save", metavar="FILE.npz", help="write everything that was measured to a file")
+    output.add_argument("--engine", choices=list(experiments.ENGINES), default="pybullet", help="the physics engine")
     common = argparse.ArgumentParser(add_help=False, parents=[output])
     common.add_argument("--push", type=float, default=0.0, metavar="N", help="push the torso with this force for 0.1 s")
     common.add_argument("--angle", type=float, default=0.0, help="where to: 0 forward, 90 left, 180 back [degrees]")
@@ -41,24 +42,25 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--fixed-steps", action="store_true", help="the controller must not move or hurry the footsteps")
 
     args = parser.parse_args(argv)
+    physics = {"gui": args.gui, "engine": args.engine}
     push = None
     if getattr(args, "push", 0.0):
         default = {"stand": 0.5, "one-leg": 5.0, "squat": 1.5, "walk": 2.4, "tour": 16.0}[args.command]
         push = Push(args.push, args.angle, default if args.at is None else args.at)
     if args.command == "barrage":
-        run = experiments.barrage(gui=args.gui)
+        run = experiments.barrage(**physics)
     elif args.command == "stand":
-        run = experiments.stand(push, tuple(args.use.split(",")), gui=args.gui)
+        run = experiments.stand(push, tuple(args.use.split(",")), **physics)
     elif args.command == "one-leg":
-        run = experiments.one_leg(push, args.side, args.depth, gui=args.gui)
+        run = experiments.one_leg(push, args.side, args.depth, **physics)
     elif args.command == "squat":
-        run = experiments.squat(push, args.depth, gui=args.gui)
+        run = experiments.squat(push, args.depth, **physics)
     elif args.command == "tour":
-        run = experiments.tour(push, gui=args.gui)
+        run = experiments.tour(push, **physics)
     else:
         fixed = args.fixed_steps
         run = experiments.walking(
-            push, args.steps, args.length, args.turn, gui=args.gui,
+            push, args.steps, args.length, args.turn, **physics,
             mpc=MPCConfig(move_steps=not fixed), config=WalkConfig(hurry=not fixed),
         )  # fmt: skip
     if args.save:

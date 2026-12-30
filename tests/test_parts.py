@@ -8,7 +8,7 @@ from taloswbc import balance
 from taloswbc.footsteps import Footstep, Route, Schedule, Timing, walk
 from taloswbc.model import Sole
 from taloswbc.mpc import MPCConfig, WalkingMPC
-from taloswbc.swing import Quintic, Smooth, SwingFoot
+from taloswbc.swing import Quintic, Smooth, SwingFoot, TallSwingFoot
 
 HEIGHT = 0.84
 TIMES = (0.9, 1.45, 2.35)  # at different moments of a step
@@ -156,8 +156,9 @@ def test_quintic_meets_both_ends():
         np.testing.assert_allclose(path(t), want, atol=1e-9)
 
 
-def test_foot_changes_its_mind_smoothly():
-    foot = SwingFoot([0, 0, 0], [0.3, 0, 0], 0.0, 0.6, height=0.06)
+@pytest.mark.parametrize("kind", [SwingFoot, TallSwingFoot])
+def test_foot_changes_its_mind_smoothly(kind):
+    foot = kind([0, 0, 0], [0.3, 0, 0], 0.0, 0.6, height=0.06)
     assert foot(0.3)[0][2] == pytest.approx(0.06)
     before = foot(0.25)
     foot.replan(0.25, [0.4, 0.1, 0.0], 0.5)
@@ -165,6 +166,16 @@ def test_foot_changes_its_mind_smoothly():
     position, velocity, _ = foot(0.5)
     np.testing.assert_allclose(position, [0.4, 0.1, 0.0, 0.0], atol=1e-9)
     np.testing.assert_allclose(velocity, 0.0, atol=1e-9)
+
+
+@pytest.mark.parametrize("kind, highest", [(SwingFoot, 0.009), (TallSwingFoot, 0.06)])
+def test_foot_that_is_hurried_right_after_lift_off(kind, highest):
+    foot = kind([0, 0, 0], [0.4, 0, 0], 0.0, 0.4, height=0.06)
+    foot.replan(0.02, [0.45, 0, 0], 0.28)
+    times = np.linspace(0.02, 0.28, 2601)
+    path, speed = (np.array([foot(t)[i][2] for t in times]) for i in (0, 1))
+    assert path.max() == pytest.approx(highest, abs=1e-3)
+    np.testing.assert_allclose(np.gradient(path, times)[2:-2], speed[2:-2], atol=1e-4)
 
 
 # --- MPC ---

@@ -7,7 +7,7 @@
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11-3776AB?logo=python&logoColor=white)](#1--set-up-the-environment)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Humble-22314E?logo=ros&logoColor=white)](#ros-2)
 [![Control](https://img.shields.io/badge/control-TSID%20%2B%20MPC-2f6db0)](#how-it-works)
-[![Physics](https://img.shields.io/badge/physics-PyBullet-2a9d8f)](https://pybullet.org)
+[![Physics](https://img.shields.io/badge/physics-PyBullet%20%7C%20MuJoCo-2a9d8f)](#the-same-controller-in-a-second-physics-engine)
 [![Tests](https://github.com/JerryPlain/TalosWBC/actions/workflows/ci.yml/badge.svg)](https://github.com/JerryPlain/TalosWBC/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -36,7 +36,8 @@ Nothing is learned: every torque comes out of two small optimization problems th
 - **It takes hard pushes from every side.** It shifts the pressure under its feet, throws its upper body, or takes a step, and it escalates by itself.
   Standing, it survives 400 N from any direction and up to 670 N from the best one.
 - **It speaks ROS 2.** Simulator and controller are separate nodes. Drag a ball in RViz, and the hand follows.
-- **Small, and measured.** About 2,100 lines of Python and 550 more for ROS 2. Every ability has been switched on and off against thousands of pushes.
+- **Small, and measured.** About 2,300 lines of Python and 550 more for ROS 2. Every ability has been switched on and off against thousands of pushes,
+  in two physics engines.
 
 ## How it works
 
@@ -47,8 +48,8 @@ can stop even if no command ever comes again.
 
 **b · Balance.** What decides is the *divergent component of motion* (DCM), also called the capture point: the centre of mass plus its speed times
 $\sqrt{h/g}$. That is where the robot is falling to. It runs away from the *zero-moment point* (ZMP), the point in the soles where the floor pushes back.
-A model predictive controller looks 1.5 s ahead and chooses the ZMP, and how far the next footsteps move. After a push it also tries to land the foot
-earlier.
+A model predictive controller looks 1.5 s ahead and chooses the ZMP, and how far the next footsteps move. After a push it may also land the foot
+earlier, which [turned out to be worth little](#the-same-controller-in-a-second-physics-engine).
 
 **c · Whole body.** The [TSID](https://github.com/stack-of-tasks/tsid) library turns the tasks into one quadratic program over the accelerations of all joints
 and the contact forces. Tasks compete by weight. The equations of motion, friction cones and torque limits do not compete, they hold.
@@ -109,7 +110,7 @@ last bit, and [a test](ros2/taloswbc_ros/test/test_loop.py) checks this.
 
 A push acts on the chest for 0.1 s: 250 N make the whole robot 28 cm/s faster.
 
-<p align="center"><img src="docs/assets/limits.png" width="100%" alt="Left: the strongest push that the standing robot survives, by direction. With ankles 332 N on average, with ankles and hips 389 N, with ankles, hips and a step 539 N. Forward and back a step more than doubles the limit, sideways it adds nothing. Right: share of pushes survived while walking, from 100 to 400 N. At 250 N: 8 % with fixed footsteps, 82 % when footsteps move, 90 % when they move and hurry."/></p>
+<p align="center"><img src="docs/assets/limits.png" width="100%" alt="Left: the strongest push that the standing robot survives, by direction. With ankles 332 N on average, with ankles and hips 389 N, with ankles, hips and a step 539 N. Forward and back a step more than doubles the limit, sideways it adds nothing. Right: share of pushes survived while walking, from 100 to 400 N. At 250 N: 8 % with fixed footsteps, 82 % when footsteps move, 90 % when they move and hurry. Dashed lines show the same in MuJoCo. They agree, except for the hurried footsteps, which are no better there than those that only move."/></p>
 
 | standing, strongest push survived | mean of 24 directions | weakest direction | strongest direction |
 |---|:---:|:---:|:---:|
@@ -120,10 +121,37 @@ A push acts on the chest for 0.1 s: 250 N make the whole robot 28 cm/s faster.
 | walking at 0.8 m/s, share of pushes survived | 100 N | 150 N | 200 N | 250 N | 300 N | 400 N |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | fixed footsteps | 72 % | 38 % | 20 % | 8 % | 2 % | 0 % |
-| footsteps move | 100 % | 100 % | 90 % | 82 % | 62 % | 35 % |
-| **footsteps move and hurry** | **100 %** | **100 %** | **95 %** | **90 %** | **70 %** | **48 %** |
+| **footsteps move** | **100 %** | **100 %** | **90 %** | **82 %** | **62 %** | **35 %** |
+| footsteps move and hurry | 100 % | 100 % | 95 % | 90 % | 70 % | 48 % |
 
-<sub>Standing: 24 directions, the force rises by 10 N until the robot falls. Walking: 40 pushes per cell, from 8 directions at 5 moments of a step.</sub>
+<sub>Standing: 24 directions, the force rises by 10 N until the robot falls. Walking: 40 pushes per cell, from 8 directions at 5 moments of a step.
+In PyBullet; the dashed lines are the same in MuJoCo.</sub>
+
+### The same controller in a second physics engine
+
+A controller that is tuned in one simulator may live on the habits of that simulator. So the same robot takes the same pushes in MuJoCo, with the
+same controller and the same gains. Nothing was tuned for it.
+
+| | PyBullet | MuJoCo |
+|---|:---:|:---:|
+| standing, strongest push: ankles / and hips / and a step | 332 / 389 / 539 N | 330 / 389 / 525 N |
+| directions in which each further strategy helps, or costs nothing | 24 of 24 | 24 of 24 |
+| walking, pushes of 100 to 400 N survived with fixed footsteps | 56 of 280 | 55 of 280 |
+| when the footsteps may move | **206 of 280** | **200 of 280** |
+| &emsp;falls that moving them prevents / causes | 150 / 0 | 145 / 0 |
+| when they may also hurry | 223 of 280 | 200 of 280 |
+| &emsp;falls that hurrying prevents / causes on top | 25 / 8 | 19 / 19 |
+
+**What holds in both:** the order of the three strategies, and that a footstep has to move to where the robot is falling. A stiffer floor and half the time
+step do not change that either.
+
+**What does not:** landing the foot earlier. In PyBullet alone it looks like a clear gain (sign test, p = 0.005). In MuJoCo it prevents as many falls as it
+causes. A part of the reason is in the controller: a step that is hurried right after lift-off stays low, and four in ten shortened steps rise by less than
+1.5 cm instead of 6. But with the full height (`WalkConfig(tall=True)`), hurrying gains nothing reliable in either engine: 21 falls prevented and 15 caused in
+PyBullet, 19 and 19 in MuJoCo. So the step that saves the robot is the one that goes to the right place, not the one that comes early.
+
+Without a push, all motions of [step 3](#3--see-every-motion) end the same way in both, the ones that should fall included.
+<sub>[All numbers](docs/data/results_mujoco.json), measured by `python scripts/evaluate.py --engine mujoco`.</sub>
 
 **Push after push.** The robot stands and takes six pushes in a row, each from a random direction, in 24 different sequences. With 4 s between them it
 survives 431 of 432 pushes of 300 to 400 N. With 3.2 s it is 409 of 416, because the next push may arrive before the robot has recovered from the last one.
@@ -138,7 +166,8 @@ to, and falls two steps later. The other lands 0.04 s earlier and 3 cm further l
 what it can give. Steps of 45 cm (0.9 m/s) reach the torque limit of the hips, and steps of 50 cm fail.
 
 **Torques or positions?** Many robots take joint positions instead of torques. For this comparison the accelerations of stage c are integrated, and position
-motors follow them. Standing on the ankles, this is as good. The hips and a step gain nothing from it, because they need forces, not postures. And
+motors follow them. Standing on the ankles, this is as good (10 % weaker in MuJoCo). The hips and a step gain nothing from it, because they need forces, not
+postures. And
 a walk with steps of 25 cm falls, where torques carry steps of 45 cm:
 
 | strongest push survived, mean of 8 directions | torques | positions | positions, motors without a torque limit |
@@ -160,7 +189,7 @@ conda create -n taloswbc python=3.10      # or: python3.10 -m venv .venv
 conda activate taloswbc                   #     source .venv/bin/activate
 
 python -m pip install --upgrade pip       # the pip of Ubuntu 22.04 is too old for this package
-pip install -e ".[dev]"
+pip install -e ".[dev,mujoco]"            # mujoco: the second physics engine
 ```
 
 This takes about a minute. The robot model comes with the packages, there is nothing else to download.
@@ -171,11 +200,13 @@ This takes about a minute. The robot model comes with the packages, there is not
 pytest -q -n auto
 ```
 
-46 tests, from the formulas to the walking robot: 7 minutes of computing, spread over all your cores. The last line has to say `46 passed`.
+51 tests, from the formulas to the robot that walks, in both physics engines: a few minutes of computing, spread over all your cores. The last line has to
+say `51 passed`.
 
 ### 3 · See every motion
 
-Each command simulates one motion and prints what happened. That takes about as long as the motion itself. Add `--gui` to watch.
+Each command simulates one motion and prints what happened. That takes about as long as the motion itself. Add `--gui` to watch, and `--engine mujoco` for
+the second physics engine.
 
 | command | what you should see |
 |---|---|
@@ -222,12 +253,13 @@ A repetition in a new environment, with another version of Python, gave all of t
 |---|---|:---:|
 | `python scripts/evaluate.py standing` | strongest push, 24 directions, 3 sets of strategies | 4 min |
 | `python scripts/evaluate.py barrage` | six pushes in a row, 24 random sequences, 4 forces, 2 pauses | 1 min |
-| `python scripts/evaluate.py walking` | 840 pushes in mid-stride | 1 min |
+| `python scripts/evaluate.py walking` | 280 pushes in mid-stride: footsteps fixed, moving, moving and hurrying, and hurrying at full height | 1 min |
 | `python scripts/evaluate.py nominal` | speed, accuracy and torques without a push | 10 s |
 | `python scripts/evaluate.py interfaces` | torques against positions | 5 min |
 | `python scripts/evaluate.py reality` | how much delay, noise, weakness, load and slip the walk bears | 10 s |
 
-`python scripts/evaluate.py` runs all of them: about 7 core-hours, so some 55 minutes on 8 cores. `--jobs 4` leaves some cores free.
+`python scripts/evaluate.py` runs all of them: about 7 core-hours, so some 55 minutes on 8 cores. `--jobs 4` leaves some cores free. With `--engine mujoco`
+the same measurements go to [`docs/data/results_mujoco.json`](docs/data/results_mujoco.json).
 
 ### 5 · Draw the figures, the film and the demo page
 
@@ -331,8 +363,8 @@ curves show how far the footsteps get from the plan during 12 steps at 0.8 m/s. 
 | noise on all velocities | 0.05 m/s, rad/s | 0.07 |
 | friction of the floor | 0.2 | 0.15 |
 
-So load and floor are not the problem. **Torque accuracy is**, and after it the delay: this decides the order of the work. The table is one walk with one
-error at a time. Errors that come together, or that are not in the list, will leave less.
+So load and floor are not the problem. **Torque accuracy is**, and after it the delay: this decides the order of the work. MuJoCo gives the same limits, only
+the delay may reach 10 ms there. The table is one walk with one error at a time. Errors that come together, or that are not in the list, will leave less.
 
 ### What has to be added
 
@@ -356,8 +388,8 @@ send at a fixed rate, and it must know what to do when an answer is late: hold t
 
 ### In which order
 
-1. **Another simulator**, such as MuJoCo or Gazebo, with all errors of the table at once, drawn at random. What depends on the contact model of
-   PyBullet shows here, where nothing breaks.
+1. **All errors of the table at once**, drawn at random, in both physics engines. [What depends on one of them](#the-same-controller-in-a-second-physics-engine)
+   shows here, where nothing breaks: hurried footsteps have already failed this test.
 2. **On the gantry, feet in the air**: signs and order of the joints, single joints, gravity compensation, the emergency stop.
 3. **Feet on the floor, rope slack**: stand, shift the weight, small pushes by hand.
 4. **Squat, then one leg.** Slow motions show the errors of the model.
@@ -372,6 +404,7 @@ After each stage, play the recorded commands into the simulator and compare. Whe
 src/taloswbc/
   model.py         the robot: URDF, soles, home posture
   sim.py           PyBullet: state, contact forces, pushes
+  sim_mujoco.py    the same in MuJoCo
   balance.py       ZMP, CMP, DCM and the support polygon
   wbc.py           whole-body control: tasks, weights, contacts, torques
   stand.py         ankle, hip and step strategy; one leg
@@ -388,7 +421,7 @@ ros2/
   taloswbc_ros/    the nodes, the launch file, the RViz layout, their tests
   Dockerfile       ROS 2 Humble with all of it
 scripts/           measurements, figures, film, recordings for the demo page
-tests/             45 checks, from the formulas to the walking robot
+tests/             51 checks, from the formulas to the robot that walks, in both engines
 docs/              method, results, demo page
 ```
 
@@ -398,7 +431,9 @@ docs/              method, results, demo page
 - **Flat floor.** The footstep planner and the contact detection know nothing else.
 - **Sideways, a step adds nothing.** The foot on the side of the fall carries the weight and cannot lift, and the other one must not cross it.
 - **Hands go to a point.** Their direction is free, and they do not grasp. Collisions of the robot with itself are neither avoided nor simulated.
-- **The numbers belong to this simulator.** Another contact model gives other limits; the ranking of the strategies is the point.
+- **The numbers belong to simulators.** A second one agrees on the ranking of the strategies and nearly on the limits, but not on everything:
+  [see above](#the-same-controller-in-a-second-physics-engine).
+- **The controller knows no joint limits.** In the hardest pushes that it survives, a leg joint is at its stop.
 
 ## Citation
 

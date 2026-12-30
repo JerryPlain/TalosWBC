@@ -11,7 +11,7 @@ from taloswbc.balance import dcm, omega
 from taloswbc.footsteps import Footstep, Route, Schedule, Timing
 from taloswbc.model import SIDES
 from taloswbc.mpc import MPCConfig, WalkingMPC
-from taloswbc.swing import SwingFoot
+from taloswbc.swing import SwingFoot, TallSwingFoot
 from taloswbc.wbc import Command, WholeBodyController
 
 
@@ -23,6 +23,7 @@ class WalkConfig:
     hurry: bool = True  # after a push, a foot may land earlier than planned
     hurry_error: float = 0.03  # how far the DCM has to be off for that [m]
     hurry_cost: float = 5.0  # price of landing one second earlier, squared
+    tall: bool = False  # a foot that is hurried still rises to its full height
     shortest_swing: float = 0.28
     arm_swing: float = 0.35  # the hands go to and fro with this share of the distance between the feet
 
@@ -145,7 +146,8 @@ class Walker:
             goal, now = self.feet[phase.swing].yaw, yaw(pose.rotation)
             now += 2 * np.pi * np.round((goal - now) / (2 * np.pi))  # take the short way round
             here = np.array([*pose.translation[:2], now])
-            self._foot = SwingFoot(here, self._target(phase.swing), phase.start, phase.end, self.config.step_height)
+            foot = TallSwingFoot if self.config.tall else SwingFoot
+            self._foot = foot(here, self._target(phase.swing), phase.start, phase.end, self.config.step_height)
         self._swinging = phase.swing
 
     def _go_on(self, j: int, start: float) -> None:

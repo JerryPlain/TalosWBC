@@ -1,7 +1,7 @@
 """Draw the README figures (PNG and PDF, docs/assets).
 
 python scripts/figures/draw_figures.py motions     # from the recordings of the demo page; needs a browser
-python scripts/figures/draw_figures.py limits reality      # from docs/data/results.json
+python scripts/figures/draw_figures.py limits reality      # from docs/data/results.json and results_mujoco.json
 python scripts/figures/draw_figures.py recovery    # simulates two walks
 python scripts/figures/draw_figures.py overview    # simulates a walk; the robot comes from render_film.py
 python scripts/figures/draw_figures.py ros         # around a picture of RViz, docs/assets/rviz.png
@@ -18,6 +18,7 @@ from matplotlib.patches import Polygon, Rectangle
 from style import ALL, ASSETS, INK, LEAST, MORE, MUTED, PALE, TEXT, WIDTH, arrow, save, title, use_style
 
 RESULTS = ASSETS.parent / "data" / "results.json"
+SECOND = ASSETS.parent / "data" / "results_mujoco.json"
 
 
 def motions() -> None:
@@ -73,9 +74,10 @@ def motions() -> None:
 
 
 def limits() -> None:
-    """How strong a push the robot takes: standing, by direction; walking, by force."""
-    results = json.loads(RESULTS.read_text())
+    """How strong a push the robot takes: standing, by direction; walking, by force. Thin and dashed: MuJoCo."""
+    results, second = json.loads(RESULTS.read_text()), json.loads(SECOND.read_text())
     figure = plt.figure(figsize=(WIDTH, 3.5))
+    thin = {"lw": 1.1, "ls": (0, (3.2, 2)), "zorder": 5}
 
     polar = figure.add_axes((0.055, 0.1, 0.285, 0.684), projection="polar")
     polar.set_theta_zero_location("N")
@@ -88,6 +90,8 @@ def limits() -> None:
             angles, force, color=colour, lw=2, zorder=4, label=f"{names[name]}\nmean {np.mean(force[:-1]):.0f} N"
         )
         polar.fill(angles, force, color=colour, alpha=0.07, lw=0)
+        again = second["standing"]["force"][name]
+        polar.plot(angles, [*again, again[0]], color=INK, **thin)
     polar.set(ylim=(0, 760), yticks=[200, 400, 600], xticks=np.radians([0, 90, 180, 270]), yticklabels=[])
     polar.set_xticklabels(["forward", "left", "back", "right"])
     for label, (h, v) in zip(polar.get_xticklabels(), [("center", "bottom"), ("right", "center"), ("center", "top"),
@@ -104,6 +108,8 @@ def limits() -> None:
     for (name, table), colour in zip(walking["survived"].items(), (LEAST, MORE, ALL)):
         share = 100 * np.array(table).reshape(len(force), -1).mean(1)
         axes.plot(force, share, color=colour, lw=2, marker="o", ms=6.5, mec="white", mew=1.3, label=name, clip_on=False)
+        share = 100 * np.array(second["walking"]["survived"][name]).reshape(len(force), -1).mean(1)
+        axes.plot(force, share, color=colour, clip_on=False, **thin)
     axes.set(xlim=(90, 410), ylim=(0, 102), xticks=[100, 200, 300, 400], yticks=[0, 25, 50, 75, 100])
     axes.set_yticklabels(["0", "25", "50", "75", "100 %"])
     axes.set_xlabel("force of the push [N]")
@@ -112,8 +118,11 @@ def limits() -> None:
     title(figure, 0.015, 0.93, "a", "Standing: the strongest push it survives")
     title(figure, 0.61, 0.93, "b", "Walking: share of pushes survived")
     style = {"fontsize": 9.5, "labelcolor": TEXT, "handlelength": 1.3}
-    where = {"loc": "center left", "bbox_to_anchor": (0.418, 0.442), "labelspacing": 0.9}
+    where = {"loc": "center left", "bbox_to_anchor": (0.418, 0.462), "labelspacing": 0.9}
     figure.legend(*polar.get_legend_handles_labels(), **where, **style)
+    engines = [plt.Line2D([], [], color=INK, lw=2), plt.Line2D([], [], color=INK, **thin)]
+    where = {"loc": "center left", "bbox_to_anchor": (0.418, 0.135), "labelspacing": 0.35}
+    figure.legend(engines, ["PyBullet", "MuJoCo"], **where, **style)
     where = {"loc": "upper left", "bbox_to_anchor": (0.602, 0.905), "labelspacing": 0.2}
     figure.legend(*axes.get_legend_handles_labels(), **where, **style)
     save(figure, "limits")

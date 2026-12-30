@@ -59,6 +59,7 @@ class SwingFoot:
 
     Speed and acceleration are zero at lift-off and at touch-down, so the foot neither tears off nor stamps. When the
     target or the time of landing changes, the rest of the path is planned again from the motion the foot has just then.
+    A new landing time also replaces the bump, so a foot that is hurried right after lift-off stays low.
     """
 
     def __init__(self, start: np.ndarray, target: np.ndarray, t0: float, t1: float, height: float = 0.06):
@@ -89,3 +90,30 @@ class SwingFoot:
         s = min(max((t - self.t0) / T, 0.0), 1.0)
         u, du, peak = s * (1 - s), 1 - 2 * s, 64 * self.height
         return peak * u**3, peak * 3 * u**2 * du / T, peak * (6 * u * du**2 - 6 * u**2) / T**2
+
+
+class TallSwingFoot(SwingFoot):
+    """A foot that rises to its full height even when it is hurried: it goes through the rest of the bump faster."""
+
+    _done: Quintic | None = None  # the share of the bump that lies behind it, once the landing time has changed
+
+    def replan(self, t: float, target: np.ndarray, t1: float) -> None:
+        if self._done is None:
+            now = (t - self.t0) / (self.t1 - self.t0), 1 / (self.t1 - self.t0), 0.0
+        else:
+            now = [float(x[0]) for x in self._done(t - self._since)]
+        super().replan(t, target, t1)
+        if self._down is not None:
+            left = max(t1 - t, 1e-3)
+            self._done = Quintic([[x] for x in now], ([1.0], [(1 - now[0]) / left], [0.0]), left)
+
+    def __call__(self, t: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        p, v, a = super().__call__(t)
+        if self._done is not None:
+            s, rate, change = (float(x[0]) for x in self._done(t - self._since))
+            s = min(max(s, 0.0), 1.0)
+            u, du, peak = s * (1 - s), 1 - 2 * s, 64 * self.height
+            slope = peak * 3 * u**2 * du
+            p[2], v[2] = peak * u**3, slope * rate
+            a[2] = peak * (6 * u * du**2 - 6 * u**2) * rate**2 + slope * change
+        return p, v, a

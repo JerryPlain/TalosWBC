@@ -140,7 +140,9 @@ that they never cross. The problem has some 70 unknowns, [ProxSuite](https://git
 
 **Hurry** ([`walk.py`](../src/taloswbc/walk.py)). The DCM grows exponentially, so a foot that lands earlier has less to catch up with. When the DCM is more
 than 3 cm off, the same problem is solved again with a landing that comes sooner, by all and by half of the time there is, and the cheapest of the three
-plans is used, with a price on the time.
+plans is used, with a price on the time. The idea is plausible, and in PyBullet it looks right. But
+[the second physics engine does not confirm it](../README.md#the-same-controller-in-a-second-physics-engine). One weak point is known: a new landing time
+replaces the rest of the foot's path, and with it the 6 cm by which the foot should rise. Right after lift-off, a hurried foot therefore stays low.
 
 **The foot in the air** ([`swing.py`](../src/taloswbc/swing.py)) follows polynomials of degree five. A new target or landing time replaces the rest of the
 path, starting from the position, speed and acceleration the foot has right then. A foot that feels the floor in the last 40 % of its way stands from there on.
@@ -184,7 +186,8 @@ let the position motors follow:
 \dot{q}^\ast_{k+1} = \dot{q}^\ast_k + \Delta t \, \dot{v}, \qquad q^\ast_{k+1} = q^\ast_k + \Delta t \, \dot{q}^\ast_{k+1}
 ```
 
-`experiments.stand(..., interface="position")` does this with the motors of PyBullet. Standing on the ankles, the robot takes the same pushes as with torques.
+`experiments.stand(..., interface="position")` does this with the position motors of the simulator. Standing on the ankles, the robot takes the same pushes as
+with torques (in MuJoCo, 10 % weaker ones).
 With hips and a step it does not gain anything, and in the walk steps of 25 cm already make it fall. The motors hold a posture and do not know which force it takes to
 push the floor in the right place. Without a limit on their torque they look better, but no such motor exists.
 
@@ -195,9 +198,14 @@ A simulator and a controller that disagree about the robot can hide each other's
 derivative of the position, which catches the usual trap: PyBullet reports the motion of the centre of mass of the base in the world frame, Pinocchio expects
 that of the origin of the base in its own frame.
 
+MuJoCo is the third opinion. It reads the same file, and [`tests/test_mujoco.py`](../tests/test_mujoco.py) compares masses, state and dynamics once more. What it does
+differently is the contact between sole and floor, the part of a simulator that is the most of a choice. So a result that holds in both does not depend on that
+choice. [The README](../README.md#the-same-controller-in-a-second-physics-engine) lists what holds and what does not.
+
 ## The measurements
 
-[`scripts/evaluate.py`](../scripts/evaluate.py) writes [`docs/data/results.json`](data/results.json). A robot has fallen when its pelvis is below 0.5 m or leans by
+[`scripts/evaluate.py`](../scripts/evaluate.py) writes [`docs/data/results.json`](data/results.json), and with `--engine mujoco`
+[`docs/data/results_mujoco.json`](data/results_mujoco.json). A robot has fallen when its pelvis is below 0.5 m or leans by
 more than 60°. For standing, the force rises from 100 N by 10 N until the robot falls, or has not come to rest 3.4 s after the push; the last force before that
 counts, even if a stronger one would work again. For walking, the push comes 0.03, 0.13, 0.23, 0.33 or 0.43 s after the third foot has left the floor.
 

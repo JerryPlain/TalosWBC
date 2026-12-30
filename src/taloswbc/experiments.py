@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, field
+from importlib import import_module
 
 import numpy as np
 
@@ -13,12 +14,12 @@ from taloswbc.model import SIDES, load_talos
 from taloswbc.mpc import MPCConfig
 from taloswbc.pilot import Pilot
 from taloswbc.reality import Integrator, Reality
-from taloswbc.sim import Simulator
 from taloswbc.stand import STRATEGIES, StandConfig, Stander
 from taloswbc.tour import LENGTH, TOUR, circle
 from taloswbc.walk import WalkConfig, Walker, yaw
 from taloswbc.wbc import Gains, WholeBodyController
 
+ENGINES = {"pybullet": "taloswbc.sim", "mujoco": "taloswbc.sim_mujoco"}  # imported when used: MuJoCo is optional
 AHEAD = 6  # so many footsteps of a pilot are logged
 BARRAGE = [(600, 150), (380, 270), (600, 330), (380, 90), (600, 180), (600, 0)]  # force [N], and where to [degrees]
 
@@ -73,6 +74,8 @@ def simulate(
     cues=(),
     reality: Reality | None = None,
     interface: str = "torque",
+    engine: str = "pybullet",
+    **physics,
 ) -> Run:
     """Run ``make_controller(wbc)`` until ``duration`` is over or the robot has fallen.
 
@@ -80,11 +83,13 @@ def simulate(
     between two samples of the log, and ``after_fall`` how long to keep watching once the motors are off. ``cues`` are
     commands for a `Pilot`: a list of (time, name, values). ``reality`` adds what the simulation leaves out, and
     ``interface="position"`` sends positions to the joints in place of torques; with ``"position, no limit"`` the
-    motors that follow them are as strong as they need to be.
+    motors that follow them are as strong as they need to be. ``engine`` is one of `ENGINES`, and ``physics`` are
+    further settings of its `Simulator`.
     """
     talos = load_talos()
     reality = reality or Reality()
-    sim = Simulator(talos, friction=reality.floor, gui=gui, load=reality.load)
+    simulator = import_module(ENGINES[engine]).Simulator
+    sim = simulator(talos, friction=reality.floor, gui=gui, load=reality.load, **physics)
     positions = Integrator(talos.q_home) if interface.startswith("position") else None
     strongest = np.full(len(talos.effort_limit), 1e4) if interface.endswith("no limit") else None
     wbc = WholeBodyController(talos, gains)

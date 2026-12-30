@@ -20,6 +20,7 @@ The film and the figures in `docs/assets` show the same meshes. The pictures of 
 | [TSID](https://github.com/stack-of-tasks/tsid) | whole-body quadratic program | BSD 3-Clause |
 | [ProxSuite](https://github.com/Simple-Robotics/proxsuite) | solver for the model predictive control | BSD 2-Clause |
 | [PyBullet](https://pybullet.org) | physics | zlib |
+| [MuJoCo](https://mujoco.org) | the second physics engine, optional | Apache 2.0 |
 | [NumPy](https://numpy.org) | numerics | BSD 3-Clause |
 | [ROS 2 Humble](https://docs.ros.org/en/humble/) with RViz | only for `ros2/`: messages, launch, display | Apache 2.0, BSD 3-Clause |
 

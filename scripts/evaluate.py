@@ -8,6 +8,12 @@
     python scripts/evaluate.py reality      # how much delay, noise, ... the walk bears
 
 Every run is a simulation of its own, and they are spread over ``--jobs`` processes.
+
+The same measurements in a second physics engine go to docs/data/results_mujoco.json. There, ``--setting`` changes one
+thing about the physics, to see whether the answers depend on it: stiff-floor, half-timestep or soft-stops.
+
+    python scripts/evaluate.py --engine mujoco
+    python scripts/evaluate.py standing walking --engine mujoco --setting stiff-floor
 """
 
 from __future__ import annotations
@@ -30,7 +36,13 @@ from taloswbc.mpc import MPCConfig
 from taloswbc.reality import Reality
 from taloswbc.walk import WalkConfig
 
-OUT = Path(__file__).resolve().parent.parent / "docs" / "data" / "results.json"
+DATA = Path(__file__).resolve().parent.parent / "docs" / "data"
+PHYSICS = {}  # goes into every simulation, see `use`
+SETTINGS = {
+    "stiff-floor": {"solref": (0.005, 1.0)},
+    "half-timestep": {"substeps": 2},
+    "soft-stops": {"stops": (0.02, 1.0)},  # at the ends of the joints, as MuJoCo has them by itself
+}
 
 STANDING = {"ankle": ("ankle",), "ankle + hip": ("ankle", "hip"), "ankle + hip + step": ("ankle", "hip", "step")}
 ANGLES = np.arange(0, 360, 15)
@@ -40,10 +52,11 @@ BARRAGE_FORCES = [300, 350, 400, 450]
 SEQUENCES, PUSHES = 24, 6
 PAUSES = [3.2, 4.0]  # between two pushes [s]
 
-WALKING = {
-    "fixed footsteps": (False, False),
-    "footsteps move": (True, False),
-    "footsteps move and hurry": (True, True),
+WALKING = {  # may the footsteps move, may they hurry, and does a hurried foot rise to its full height?
+    "fixed footsteps": (False, False, False),
+    "footsteps move": (True, False, False),
+    "footsteps move and hurry": (True, True, False),
+    "footsteps move and hurry, full height": (True, True, True),
 }
 WALK_FORCES = [100, 150, 200, 250, 300, 350, 400]
 WALK_ANGLES = np.arange(0, 360, 45)
@@ -60,12 +73,19 @@ REALITY = {
 }
 
 
+def use(physics: dict) -> None:
+    """All simulations of this process run in this engine, with these settings."""
+    PHYSICS.update(physics)
+
+
 def strongest_push(job) -> float:
     """Raise the force until the robot falls. The answer is the last force before the first fall."""
     name, angle, interface = job
     force = 100.0
     while force < 1000:
-        run = experiments.stand(Push(force, angle), STANDING[name], duration=4.0, every=50, interface=interface)
+        run = experiments.stand(
+            Push(force, angle), STANDING[name], duration=4.0, every=50, interface=interface, **PHYSICS
+        )
         if run.fell or np.linalg.norm(run["com_velocity"][-1]) > 0.2:
             return force - RESOLUTION
         force += RESOLUTION
@@ -75,17 +95,17 @@ def strongest_push(job) -> float:
 def withstood(job) -> int:
     """How many pushes of a sequence the robot survives."""
     pause, force, angles = job
-    run = experiments.barrage([(force, angle) for angle in angles], pause, every=20)
+    run = experiments.barrage([(force, angle) for angle in angles], pause, every=20, **PHYSICS)
     came = int(np.sum(np.diff(np.any(run["push"], axis=1).astype(int)) == 1))
     return came - run.fell
 
 
 def survives(job) -> bool:
     name, force, angle, moment = job
-    move, hurry = WALKING[name]
+    move, hurry, tall = WALKING[name]
     run = experiments.walking(
         Push(force, angle, at=LIFT_OFF + moment), steps=7,
-        mpc=MPCConfig(move_steps=move), config=WalkConfig(hurry=hurry), every=50,
+        mpc=MPCConfig(move_steps=move), config=WalkConfig(hurry=hurry, tall=tall), every=50, **PHYSICS,
     )  # fmt: skip
     return not run.fell
 
@@ -93,7 +113,7 @@ def survives(job) -> bool:
 def deviation(job) -> float | None:
     """How far the footsteps of a walk are from the plan at most [m]; ``None`` if the robot falls."""
     name, value = job
-    run = experiments.walking(steps=12, reality=Reality(**{name: value}), every=50)
+    run = experiments.walking(steps=12, reality=Reality(**{name: value}), every=50, **PHYSICS)
     return None if run.fell else max(_error(run))
 
 
@@ -103,7 +123,7 @@ def _error(run) -> list[float]:
 
 def nominal(job) -> dict:
     length, turn = job
-    run = experiments.walking(steps=12, length=length, turn=turn)
+    run = experiments.walking(steps=12, length=length, turn=turn, **PHYSICS)
     if run.fell:
         return {"length": length, "turn": turn, "fell": True}
     error = _error(run)
@@ -125,14 +145,22 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("what", nargs="*", default=list(PARTS), help=", ".join(PARTS))
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
+    parser.add_argument("--engine", choices=list(experiments.ENGINES), default="pybullet")
+    parser.add_argument("--setting", choices=list(SETTINGS), help="of MuJoCo")
     args = parser.parse_args()
+    if args.setting and args.engine != "mujoco":
+        parser.error("--setting needs --engine mujoco")
+    physics = {"engine": args.engine} | SETTINGS.get(args.setting, {})
+    out = DATA / ("results.json" if args.engine == "pybullet" else f"results_{args.engine}.json")
     for what in args.what:
         start = time.time()
-        with ProcessPoolExecutor(args.jobs) as pool:
+        with ProcessPoolExecutor(args.jobs, initializer=use, initargs=(physics,)) as pool:
             found = PARTS[what](pool)
-        OUT.parent.mkdir(parents=True, exist_ok=True)
-        results = json.loads(OUT.read_text()) if OUT.exists() else {}
-        OUT.write_text(json.dumps(results | {what: found}, indent=1))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        results = json.loads(out.read_text()) if out.exists() else {}
+        part = results.setdefault(args.setting, {}) if args.setting else results
+        part[what] = found
+        out.write_text(json.dumps(results, indent=1))
         print(f"{what}: {time.time() - start:.0f} s")
 
 
@@ -180,7 +208,7 @@ def walking(pool) -> dict:
     jobs = [(n, f, float(a), m) for n in WALKING for f in WALK_FORCES for a in WALK_ANGLES for m in MOMENTS]
     ok = np.array(list(pool.map(survives, jobs))).reshape(shape)
     for name, x in zip(WALKING, ok):
-        print(f"  {name:26s}", *(f"{f} N: {100 * r.mean():3.0f} %" for f, r in zip(WALK_FORCES, x)))
+        print(f"  {name:38s}", *(f"{f} N: {100 * r.mean():3.0f} %" for f, r in zip(WALK_FORCES, x)))
     table = {name: x.astype(int).tolist() for name, x in zip(WALKING, ok)}
     return {"forces": WALK_FORCES, "angles": WALK_ANGLES.tolist(), "moments": MOMENTS, "survived": table}
 

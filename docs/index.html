@@ -43,7 +43,7 @@
           <div>
             <h1>TalosWBC</h1>
             <p class="hero__line">A 90 kg humanoid under one controller. It squats on one leg, draws in the air, walks, and you can push it.</p>
-            <a class="watch" href="#video"><i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.6v12.8L14 8z" /></svg></i>Watch it explained <span>3:00</span></a>
+            <a class="watch" href="#video"><i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.6v12.8L14 8z" /></svg></i>Watch it explained <span>2:59</span></a>
           </div>
           <dl class="story">
             <div>
@@ -98,7 +98,7 @@
           <h2>The project, explained</h2>
           <p class="part__line">What the problem is, how it is solved, and what comes out of it. With a voice, and with captions.</p>
           <div class="told">
-            <video controls playsinline preload="none" width="1920" height="1080" poster="assets/explained.jpg?v=3fdb4d77" src="assets/explained.mp4?v=3fdb4d77"></video>
+            <video controls playsinline preload="none" width="1920" height="1080" poster="assets/explained.jpg?v=2d93e0fc" src="assets/explained.mp4?v=2d93e0fc"></video>
             <button type="button" aria-label="Play the video"><i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.6v12.8L14 8z" /></svg></i></button>
           </div>
         </section>
@@ -177,7 +177,8 @@
           <p class="fine">
             Every field of the dial is one push: its direction, and further out it is harder, from 100 to 400 N for a tenth of a second. Now chosen: <span id="walk-push"></span>.
             <b class="other">Pink fields</b>: your robot stays up. <b class="ours">Blue fields</b>: only the other one does. Grey: both fall. The push always comes while the left
-            foot is in the air, and each one plays back its own run of the simulation, 336 in all. White outlines on the floor are the planned steps.
+            foot is in the air, and each one plays back its own run of the simulation, 336 in all. White outlines on the floor are the planned steps. Stepping to
+            another place is what saves the walk. Stepping earlier helps here, in PyBullet, but not in MuJoCo: there it prevents 19 falls and causes 19.
           </p>
         </section>
 
@@ -196,13 +197,14 @@
             </div>
             <div class="duel">
               <h3>Falls when pushed with 250 N while walking <span>(lower is better)</span></h3>
-              <p class="ours"><b>10<small>%</small></b><em>free footsteps</em><i style="--v: 10"></i></p>
+              <p class="ours"><b>18<small>%</small></b><em>the next steps may move</em><i style="--v: 18"></i></p>
               <p class="other"><b>92<small>%</small></b><em>fixed footsteps</em><i style="--v: 92"></i></p>
             </div>
           </div>
           <p class="fine">
-            All in simulation. A push acts on the chest for 0.1 s. Standing: raised in steps of 10 N until the robot falls. Walking: 40 pushes, from 8 directions at 5
-            moments of a step. <a href="https://github.com/JerryPlain/TalosWBC#results">All results</a>
+            All in simulation, with PyBullet. A push acts on the chest for 0.1 s. Standing: raised in steps of 10 N until the robot falls. Walking: 40 pushes, from 8
+            directions at 5 moments of a step. A second physics engine, MuJoCo, gives nearly the same numbers for the same controller: 525 against 330 N, 400 against
+            230 N, 20 against 92 %. <a href="https://github.com/JerryPlain/TalosWBC#the-same-controller-in-a-second-physics-engine">Both in comparison</a>
           </p>
         </section>
 
