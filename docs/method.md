@@ -141,7 +141,7 @@ that they never cross. The problem has some 70 unknowns, [ProxSuite](https://git
 **Hurry** ([`walk.py`](../src/taloswbc/walk.py)). The DCM grows exponentially, so a foot that lands earlier has less to catch up with. When the DCM is more
 than 3 cm off, the same problem is solved again with a landing that comes sooner, by all and by half of the time there is, and the cheapest of the three
 plans is used, with a price on the time. The idea is plausible, and in PyBullet it looks right. But
-[the second physics engine does not confirm it](../README.md#the-same-controller-in-a-second-physics-engine). One weak point is known: a new landing time
+[the transfer to a second simulator does not confirm it](../README.md#sim-to-sim-transfer-the-same-controller-in-mujoco). One weak point is known: a new landing time
 replaces the rest of the foot's path, and with it the 6 cm by which the foot should rise. Right after lift-off, a hurried foot therefore stays low.
 
 **The foot in the air** ([`swing.py`](../src/taloswbc/swing.py)) follows polynomials of degree five. A new target or landing time replaces the rest of the

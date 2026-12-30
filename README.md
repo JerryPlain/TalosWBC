@@ -127,10 +127,11 @@ A push acts on the chest for 0.1 s: 250 N make the whole robot 28 cm/s faster.
 <sub>Standing: 24 directions, the force rises by 10 N until the robot falls. Walking: 40 pushes per cell, from 8 directions at 5 moments of a step.
 In PyBullet; the dashed lines are the same in MuJoCo.</sub>
 
-### The same controller in a second physics engine
+### Sim-to-sim transfer: the same controller in MuJoCo
 
-A controller that is tuned in one simulator may live on the habits of that simulator. So the same robot takes the same pushes in MuJoCo, with the
-same controller and the same gains. Nothing was tuned for it.
+Every simulator computes contact and friction in its own way, and a controller that is tuned in one of them may live on its habits. So the same robot takes the
+same pushes in MuJoCo, with the same controller and the same gains. Nothing was tuned for it. What holds in both is a property of the controller; what holds in one
+only may be an accident of that simulator. This is a cheap check before a real robot, and no replacement for it.
 
 | | PyBullet | MuJoCo |
 |---|:---:|:---:|
