@@ -7,7 +7,7 @@
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11-3776AB?logo=python&logoColor=white)](#1--set-up-the-environment)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Humble-22314E?logo=ros&logoColor=white)](#ros-2)
 [![Control](https://img.shields.io/badge/control-TSID%20%2B%20MPC-2f6db0)](#how-it-works)
-[![Physics](https://img.shields.io/badge/physics-PyBullet%20%7C%20MuJoCo-2a9d8f)](#the-same-controller-in-a-second-physics-engine)
+[![Physics](https://img.shields.io/badge/physics-PyBullet%20%7C%20MuJoCo-2a9d8f)](#sim-to-sim-transfer-the-same-controller-in-mujoco)
 [![Tests](https://github.com/JerryPlain/TalosWBC/actions/workflows/ci.yml/badge.svg)](https://github.com/JerryPlain/TalosWBC/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -49,7 +49,7 @@ can stop even if no command ever comes again.
 **b · Balance.** What decides is the *divergent component of motion* (DCM), also called the capture point: the centre of mass plus its speed times
 $\sqrt{h/g}$. That is where the robot is falling to. It runs away from the *zero-moment point* (ZMP), the point in the soles where the floor pushes back.
 A model predictive controller looks 1.5 s ahead and chooses the ZMP, and how far the next footsteps move. After a push it may also land the foot
-earlier, which [turned out to be worth little](#the-same-controller-in-a-second-physics-engine).
+earlier, which [turned out to be worth little](#sim-to-sim-transfer-the-same-controller-in-mujoco).
 
 **c · Whole body.** The [TSID](https://github.com/stack-of-tasks/tsid) library turns the tasks into one quadratic program over the accelerations of all joints
 and the contact forces. Tasks compete by weight. The equations of motion, friction cones and torque limits do not compete, they hold.
@@ -389,7 +389,7 @@ send at a fixed rate, and it must know what to do when an answer is late: hold t
 
 ### In which order
 
-1. **All errors of the table at once**, drawn at random, in both physics engines. [What depends on one of them](#the-same-controller-in-a-second-physics-engine)
+1. **All errors of the table at once**, drawn at random, in both physics engines. [What depends on one of them](#sim-to-sim-transfer-the-same-controller-in-mujoco)
    shows here, where nothing breaks: hurried footsteps have already failed this test.
 2. **On the gantry, feet in the air**: signs and order of the joints, single joints, gravity compensation, the emergency stop.
 3. **Feet on the floor, rope slack**: stand, shift the weight, small pushes by hand.
@@ -433,7 +433,7 @@ docs/              method, results, demo page
 - **Sideways, a step adds nothing.** The foot on the side of the fall carries the weight and cannot lift, and the other one must not cross it.
 - **Hands go to a point.** Their direction is free, and they do not grasp. Collisions of the robot with itself are neither avoided nor simulated.
 - **The numbers belong to simulators.** A second one agrees on the ranking of the strategies and nearly on the limits, but not on everything:
-  [see above](#the-same-controller-in-a-second-physics-engine).
+  [see above](#sim-to-sim-transfer-the-same-controller-in-mujoco).
 - **The controller knows no joint limits.** In the hardest pushes that it survives, a leg joint is at its stop.
 
 ## Citation

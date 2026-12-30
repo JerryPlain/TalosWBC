@@ -200,7 +200,7 @@ that of the origin of the base in its own frame.
 
 MuJoCo is the third opinion. It reads the same file, and [`tests/test_mujoco.py`](../tests/test_mujoco.py) compares masses, state and dynamics once more. What it does
 differently is the contact between sole and floor, the part of a simulator that is the most of a choice. So a result that holds in both does not depend on that
-choice. [The README](../README.md#the-same-controller-in-a-second-physics-engine) lists what holds and what does not.
+choice. [The README](../README.md#sim-to-sim-transfer-the-same-controller-in-mujoco) lists what holds and what does not.
 
 ## The measurements
 
