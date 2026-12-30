@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "taloswbc"
 version = "0.2.0"
-description = "Whole-body control for the humanoid robot TALOS, from push recovery to one-leg squats: one controller to balance, squat, reach, walk and take pushes, in simulation."
+description = "Whole-body controller for the humanoid robot TALOS in simulation. It walks, squats on one leg, uses its hands and recovers from pushes. In Python, with ROS 2 nodes."
 readme = "README.md"
 license = "MIT"
 authors = [{name = "Shijie Zhou"}]

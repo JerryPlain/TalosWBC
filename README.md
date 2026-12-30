@@ -6,111 +6,112 @@
 
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11-3776AB?logo=python&logoColor=white)](#1--set-up-the-environment)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Humble-22314E?logo=ros&logoColor=white)](#ros-2)
-[![Control](https://img.shields.io/badge/control-TSID%20%2B%20MPC-2f6db0)](#how-it-works)
-[![Physics](https://img.shields.io/badge/physics-PyBullet%20%7C%20MuJoCo-2a9d8f)](#sim-to-sim-transfer-the-same-controller-in-mujoco)
+[![Control](https://img.shields.io/badge/control-TSID%20%2B%20MPC-2f6db0)](#method)
+[![Physics](https://img.shields.io/badge/physics-PyBullet%20%7C%20MuJoCo-2a9d8f)](#sim-to-sim-transfer-to-mujoco)
 [![Tests](https://github.com/JerryPlain/TalosWBC/actions/workflows/ci.yml/badge.svg)](https://github.com/JerryPlain/TalosWBC/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-<a href="https://jerryplain.github.io/TalosWBC/"><img src="docs/assets/film.webp" width="100%" alt="Twelve TALOS robots in a circle are pushed outwards at the same moment with 400 to 600 N, and all of them stay on their feet. Then one robot takes push after push from its right side, from the front and from behind. Two robots take 500 N from the front: the one that is not allowed to take a step falls, the one that takes a step stays up. The robot squats on one leg while its right hand draws circles in the air, walks at 0.8 m/s and takes a push of 250 N from the side, walks round a bend, and waves."/></a>
+<a href="https://jerryplain.github.io/TalosWBC/"><img src="docs/assets/film.webp" width="100%" alt="Twelve TALOS robots in a circle are pushed outwards with 400 to 600 N and stay on their feet. One robot is pushed several times in a row. Two robots are pushed with 500 N from the front: the one that may not take a step falls, the other one stays up. The robot squats on one leg while a hand draws circles, walks, is pushed from the side, walks round a bend, and waves."/></a>
 
 **[Interactive demo](https://jerryplain.github.io/TalosWBC/)** · **[Explained video](https://jerryplain.github.io/TalosWBC/#video)** · **[Method in detail](docs/method.md)**
 
-[What it can do](#what-it-can-do) · [How it works](#how-it-works) · [ROS 2](#ros-2) · [Results](#results) · [Reproduce it step by step](#reproduce-it-step-by-step) · [Towards the real robot](#future-work-from-simulation-to-the-real-robot)
+[Motivation](#motivation) · [Method](#method) · [Results](#results) · [Limitations](#limitations) · [Getting started](#getting-started) · [ROS 2](#ros-2) · [Transfer to the real robot](#transfer-to-the-real-robot)
 
 </div>
 
-A humanoid is a tall body on two small soles. The floor can push back only inside their outline, so standing is already a control problem, and walking
-means to fall on purpose and to catch the fall with the next step.
+TalosWBC is a controller for the humanoid robot TALOS, which weighs 90 kg and has 30 actuated joints. With it, the robot walks, squats on one leg, uses its hands
+and recovers from pushes, so far in simulation only. All joint torques are computed from the physics of the robot, and nothing is learned from data.
 
-TalosWBC makes TALOS, a 90 kg humanoid with 30 actuated joints, balance, squat, reach, walk and take pushes, in simulation and with joint torques only.
-Nothing is learned: every torque comes out of two small optimization problems that are built from the physics of the robot.
+The difficult part is balance. A humanoid is a tall body on two small soles, and a firm push is enough to tip it over. To stay on its feet, it can shift the
+pressure under its soles, turn its upper body, or take a step. This project combines the three reactions and measures how much each of them helps.
 
-## What it can do
+With its ankles alone, the standing robot survives short pushes of 332 N on average. With its hips and a step as well, it survives 539 N. The walking robot was
+pushed with 250 N. It survives 82 % of these pushes if the controller may move the next footsteps, and 8 % if they are fixed. Both results also hold in a second
+physics engine, MuJoCo, for which nothing was tuned.
 
-<p align="center"><img src="docs/assets/motions.png" width="100%" alt="a: on one leg, the robot squats 18 cm deep while a hand draws circles. b: a squat, 30 cm down and up again. c: a walk at 0.8 m/s with a push of 250 N from the side in mid-stride; the next footsteps and the planned path of the balance are drawn on the floor."/></p>
+## What the robot can do
 
-- **One controller for everything.** Walk at this speed, stand on that leg, go down, put a hand there: commands come at any time and in any order, and the
-  robot finishes one thing before it begins the next.
-- **Hands and legs at the same time.** It squats on one leg while a hand draws circles 40 cm across.
-- **It walks at 0.8 m/s**, and also back, sideways and round bends. The footsteps follow the speed that is asked for, and it can change at any time.
-- **It takes hard pushes from every side.** It shifts the pressure under its feet, throws its upper body, or takes a step, and it escalates by itself.
-  Standing, it survives 400 N from any direction and up to 670 N from the best one.
-- **It speaks ROS 2.** Simulator and controller are separate nodes. Drag a ball in RViz, and the hand follows.
-- **Small, and measured.** About 2,300 lines of Python and 550 more for ROS 2. Every ability has been switched on and off against thousands of pushes,
-  in two physics engines.
+<p align="center"><img src="docs/assets/motions.png" width="100%" alt="a: on one leg, the robot squats 18 cm deep while a hand draws circles. b: a squat on both legs, 30 cm down and up again. c: a walk at 0.8 m/s with a push of 250 N from the side; the next footsteps and the planned path of the balance are drawn on the floor."/></p>
 
-## How it works
+The robot walks forward at 0.8 m/s, and it can also walk backwards, sideways and round bends. It squats 30 cm deep on both legs. On one leg it squats 18 cm deep
+while a hand draws circles 40 cm across. Commands can arrive at any time, because the controller finishes one motion before it begins the next.
 
-<p align="center"><img src="docs/assets/overview.png" width="100%" alt="Three stages. a: footsteps for the speed asked for, moved when the balance needs it. b: balance, 50 times a second: a path for the DCM that the feet can support. c: the whole body, 1000 times a second: tasks with weights, from the standing feet, the centre of mass, the foot in the air and the hands down to the posture, while physics, friction and torque limits always hold. The result is 30 torques for the robot, and the measured state goes back to b and c."/></p>
+## Motivation
 
-**a · Footsteps.** A speed becomes a plan: where every foot lands, and when. The plan is made again with every step and always ends at rest, so the robot
-can stop even if no command ever comes again.
+The floor can push back only where the soles touch it, so the resulting force always acts inside the *support polygon*, the area under and between the feet. With
+soles of 20 by 12 cm, this area is small. If a push moves the body too far towards its edge, the ankles can no longer bring it back, however strong they are. The
+robot then has to turn its upper body or take a step, and it has to do so quickly, because a body that tips over falls faster and faster.
 
-**b · Balance.** What decides is the *divergent component of motion* (DCM), also called the capture point: the centre of mass plus its speed times
-$\sqrt{h/g}$. That is where the robot is falling to. It runs away from the *zero-moment point* (ZMP), the point in the soles where the floor pushes back.
-A model predictive controller looks 1.5 s ahead and chooses the ZMP, and how far the next footsteps move. After a push it may also land the foot
-earlier, which [turned out to be worth little](#sim-to-sim-transfer-the-same-controller-in-mujoco).
+The arms and the legs also influence each other. A hand that reaches forward, for example, shifts the centre of mass. The torques of all joints are therefore computed
+together, which is called *whole-body control*.
 
-**c · Whole body.** The [TSID](https://github.com/stack-of-tasks/tsid) library turns the tasks into one quadratic program over the accelerations of all joints
-and the contact forces. Tasks compete by weight. The equations of motion, friction cones and torque limits do not compete, they hold.
+## Method
 
-While the robot stands, three strategies do the job of stage b. People do the same when they are pushed on the bus:
+The controller has three stages, which the figure shows from left to right. It plans footsteps for the commanded speed, predicts the balance and corrects the
+footsteps if necessary, and computes the torques of all joints. The stages use [published methods](docs/method.md#reading).
 
-| | what it does | where it ends |
-|---|---|---|
-| **Ankles** | shift the pressure under the feet against the fall | at the edge of the soles |
-| **Hips** | throw the upper body and the arms around; turning them pushes the centre of mass back | when the body cannot bend further |
-| **A step** | put a foot to where the robot is falling | when the foot cannot get there in time |
+<p align="center"><img src="docs/assets/overview.png" width="100%" alt="Three stages. a: footsteps for the commanded speed. b: balance, 50 times a second: a path for the DCM that the feet can support. c: whole body, 1000 times a second: tasks with weights. The result is 30 torques, and the measured state goes back to b and c."/></p>
 
-[docs/method.md](docs/method.md) has the formulas, the parameters, and the reasons behind them.
+As an example, the following sections use a robot that walks at 0.8 m/s and is pushed to the left with 150 N while its left foot is in the air.
 
-## ROS 2
+### Balance: LIPM, ZMP and DCM
 
-The same controller also runs as a ROS 2 node, next to a node for the robot. They share nothing but messages.
+To plan ahead, the controller needs a simpler model than the whole robot with its 30 joints. It treats the robot as a single mass that moves at a constant height on a
+thin leg, which is called the *linear inverted pendulum model* (LIPM). Two points on the floor describe its balance:
 
-<p align="center"><img src="docs/assets/ros.png" width="100%" alt="The nodes and their topics. The simulator sends /robot_state to the controller, and the controller answers with /joint_torques, 500 times a second and in step. The cockpit in RViz or the tour sends commands to the controller: /cmd_vel, /left_hand_goal, /right_hand_goal, /stance and /squat, and /push to the simulator. RViz shows the joints and links at 100 Hz, and the balance markers and foot wrenches at 25 Hz."/></p>
+- The *zero-moment point* (ZMP) is where the floor pushes back. The robot can shift it by changing the pressure under its soles, but only inside the support polygon.
+- The *divergent component of motion* (DCM), also called the capture point, is where the robot is falling to. It is the centre of mass plus its speed times
+  $\sqrt{h/g}$, where $h$ is its height and $g$ is gravity.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/assets/rviz.webp" width="100%" alt="RViz: the mouse drags a golden ball in front of the robot, and its right hand follows on a curved path"/></td>
-<td>
+The DCM moves away from the ZMP, and the distance between them doubles about every 0.2 s. To stop a fall, the controller has to place the ZMP even further out than the
+DCM, which drives the DCM back. In the example, the push gives the body a speed to the left, so the DCM moves to the left, too.
 
-**Drag the ball, and the hand follows.** The mouse in RViz moves the goal, `cockpit` sends it, `controller` turns it into torques, `simulator` moves the
-robot, and RViz shows the result.
+### Standing: ankles, hips and a step
 
-**Right-click the blue ball** above the head for everything else: walk, stand on one leg, squat, push.
+When the robot stands, the controller has three strategies to bring the DCM back. People use the same ones when they are pushed.
 
-RViz also shows what the controller sees: DCM, ZMP and CMP, the outline of the feet, the next footsteps, and the force under each foot.
+| strategy | what the robot does | when it is no longer enough | strongest push survived, on average |
+|---|---|---|:---:|
+| ankles | It shifts the pressure under its feet, and with it the ZMP, against the fall. | when the ZMP reaches the edge of the soles | 332 N |
+| hips | It also turns the upper body and the arms quickly. The reaction to this rotation pushes the centre of mass back. | when the body cannot bend any further | 389 N |
+| step | It also puts a foot where the robot is falling to. | when the foot cannot get there in time | 539 N |
 
-</td>
-</tr>
-</table>
+The ankles are always in use. The controller adds the hips when the ankles are no longer enough, and a step when the DCM comes closer than 1 cm to the edge of the
+soles.
 
-**The fast loop runs in step.** `simulator` publishes one complete state: base, joints and foot forces, all with the same time stamp. `controller` answers
-with 30 torques that carry the stamp of the state they belong to. Only then does the simulation move on, by 2 ms. So every torque acts on exactly
-the state it was computed for, and a slow computer makes the robot slower, but never less stable. The run over ROS and the run in one process give the same numbers, down to the
-last bit, and [a test](ros2/taloswbc_ros/test/test_loop.py) checks this.
+### Walking: model predictive control
 
-**Commands are ordinary topics**, so a keyboard, a joystick or your own planner can send them:
+A walking robot mostly stands on one foot, and after a push it is often not enough to shift the ZMP under this foot. The next foot has to land in the right place, and
+since a step takes half a second, this has to be planned ahead.
 
-| topic | type | meaning |
-|---|---|---|
-| `/cmd_vel` | `geometry_msgs/Twist` | walk: ahead and to the left [m/s], turn [rad/s]; zero means stop |
-| `/stance` | `std_msgs/String` | `left`, `right` or `both`: stand on this foot |
-| `/squat` | `std_msgs/Float64` | lower the centre of mass by so many metres, up to 0.30 |
-| `/left_hand_goal`, `/right_hand_goal` | `geometry_msgs/PoseStamped` | a point for the hand, in `base_footprint` or `world`; an empty frame lets it go |
-| `/push` | `geometry_msgs/Vector3` | push the chest with this force [N] for 0.1 s |
-| `/reset` | service, `std_srvs/Empty` | begin again |
-| `/robot_state` | [`RobotState`](ros2/taloswbc_msgs/msg/RobotState.msg) | simulator to controller, 500 Hz |
-| `/joint_torques` | [`JointTorques`](ros2/taloswbc_msgs/msg/JointTorques.msg) | controller to simulator, 500 Hz |
+The commanded speed is first turned into footsteps. *Model predictive control* (MPC) then corrects them 50 times a second. It starts from the measured state, predicts
+the DCM for the next 1.5 s and solves a small optimization problem. The solution says where the ZMP should be and how far the next footsteps should move, so that the
+ZMP stays inside the support polygon and the walk can go on afterwards.
 
-[Step 6](#6--run-it-with-ros-2) shows how to start it.
+In the example, the left foot lands 3 cm further to the left and 0.04 s earlier than planned, and the robot walks on. With fixed footsteps, it falls two steps later.
+In a test with 280 pushes, moving the footsteps prevented 150 falls and caused none. Landing the foot earlier, which is called *hurry* in the figures and tables,
+[turned out to be worth little](#sim-to-sim-transfer-to-mujoco).
+
+<p align="center"><img src="docs/assets/recovery.png" width="100%" alt="Two walks seen from above. a: with fixed footsteps the DCM leaves the feet after the push, and the robot falls. b: with free footsteps the next foot lands 0.04 s earlier and 3 cm further left, and the robot walks on."/></p>
+
+### All joints: whole-body control
+
+The plan describes one mass and two feet, but the robot needs a torque for each of its 30 joints. Several goals also need the same joints. When the robot squats on one
+leg and draws a circle, for example, its centre of mass has to stay above the foot while the hand moves.
+
+Each goal is therefore a *task* with a weight, which sets its priority. The standing feet have the highest weight, followed by the centre of mass, the foot in the
+air, the hands, the upright chest and the posture. A *quadratic program* (QP) finds the accelerations and contact forces that fulfil the tasks as well as possible,
+1,000 times a second, and the torques follow from them. The equations of motion, the friction of the floor and the torque limits are constraints, so they hold in
+every solution.
+
+The QP is built with [TSID](https://github.com/stack-of-tasks/tsid) (Task Space Inverse Dynamics), and [docs/method.md](docs/method.md) explains its formulas and
+parameters. If the joints receive positions instead of torques, the hips and a step [bring no gain](docs/results.md#torques-or-joint-positions).
 
 ## Results
 
-A push acts on the chest for 0.1 s: 250 N make the whole robot 28 cm/s faster.
+The tests were made in the physics engine PyBullet. A push acts on the chest for 0.1 s. With 250 N, it makes the whole robot 28 cm/s faster.
 
-<p align="center"><img src="docs/assets/limits.png" width="100%" alt="Left: the strongest push that the standing robot survives, by direction. With ankles 332 N on average, with ankles and hips 389 N, with ankles, hips and a step 539 N. Forward and back a step more than doubles the limit, sideways it adds nothing. Right: share of pushes survived while walking, from 100 to 400 N. At 250 N: 8 % with fixed footsteps, 82 % when footsteps move, 90 % when they move and hurry. Dashed lines show the same in MuJoCo. They agree, except for the hurried footsteps, which are no better there than those that only move."/></p>
+<p align="center"><img src="docs/assets/limits.png" width="100%" alt="Left: the strongest push that the standing robot survives, by direction. Right: share of pushes survived while walking, from 100 to 400 N. The numbers are in the tables below. Dashed lines show the same tests in MuJoCo. They agree, except for the hurried footsteps, which are no better there than those that only move."/></p>
 
 | standing, strongest push survived | mean of 24 directions | weakest direction | strongest direction |
 |---|:---:|:---:|:---:|
@@ -125,13 +126,17 @@ A push acts on the chest for 0.1 s: 250 N make the whole robot 28 cm/s faster.
 | footsteps move and hurry | 100 % | 100 % | 95 % | 90 % | 70 % | 48 % |
 
 <sub>Standing: 24 directions, the force rises by 10 N until the robot falls. Walking: 40 pushes per cell, from 8 directions at 5 moments of a step.
-In PyBullet; the dashed lines are the same in MuJoCo.</sub>
+The dashed lines in the figure show the same tests in MuJoCo.</sub>
 
-### Sim-to-sim transfer: the same controller in MuJoCo
+When the robot stands, a step more than doubles the limit for pushes forward and back. Sideways it adds nothing, because the foot on the side of the fall carries the
+weight and cannot be lifted, and the other foot must not cross it. When the robot walks with fixed footsteps, most pushes of 150 N already make it fall. If the
+footsteps may move, it survives all of them. Further tests, for example with several pushes in a row, are described in [docs/results.md](docs/results.md).
 
-Every simulator computes contact and friction in its own way, and a controller that is tuned in one of them may live on its habits. So the same robot takes the
-same pushes in MuJoCo, with the same controller and the same gains. Nothing was tuned for it. What holds in both is a property of the controller; what holds in one
-only may be an accident of that simulator. This is a cheap check before a real robot, and no replacement for it.
+### Sim-to-sim transfer to MuJoCo
+
+Every simulator computes contact and friction in its own way, and a controller that was tuned in one of them may depend on such details. The same pushes were therefore
+repeated in MuJoCo, with the same controller and the same gains, and nothing was tuned for it. This is a cheap check before a test on a real robot, but it does not
+replace one.
 
 | | PyBullet | MuJoCo |
 |---|:---:|:---:|
@@ -143,42 +148,25 @@ only may be an accident of that simulator. This is a cheap check before a real r
 | when they may also hurry | 223 of 280 | 200 of 280 |
 | &emsp;falls that hurrying prevents / causes on top | 25 / 8 | 19 / 19 |
 
-**What holds in both:** the order of the three strategies, and that a footstep has to move to where the robot is falling. A stiffer floor and half the time
-step do not change that either.
+Two results hold in both engines. The first is the order of the three strategies, and the second is that a footstep has to move to where the robot is falling. A stiffer
+floor and half the time step do not change them either.
 
-**What does not:** landing the foot earlier. In PyBullet alone it looks like a clear gain (sign test, p = 0.005). In MuJoCo it prevents as many falls as it
-causes. A part of the reason is in the controller: a step that is hurried right after lift-off stays low, and four in ten shortened steps rise by less than
-1.5 cm instead of 6. But with the full height (`WalkConfig(tall=True)`), hurrying gains nothing reliable in either engine: 21 falls prevented and 15 caused in
-PyBullet, 19 and 19 in MuJoCo. So the step that saves the robot is the one that goes to the right place, not the one that comes early.
+Landing the foot earlier is not confirmed. In PyBullet alone it looks like a clear gain (sign test, p = 0.005), but in MuJoCo it prevents as many falls as it causes.
+A foot that is hurried right after lift-off stays low, which is part of the reason. But with the full step height, hurrying gains nothing reliable in either engine
+([details](docs/results.md#landing-the-foot-earlier)).
 
-Without a push, all motions of [step 3](#3--see-every-motion) end the same way in both, the ones that should fall included.
-<sub>[All numbers](docs/data/results_mujoco.json), measured by `python scripts/evaluate.py --engine mujoco`.</sub>
+## Limitations
 
-**Push after push.** The robot stands and takes six pushes in a row, each from a random direction, in 24 different sequences. With 4 s between them it
-survives 431 of 432 pushes of 300 to 400 N. With 3.2 s it is 409 of 416, because the next push may arrive before the robot has recovered from the last one.
-At 450 N about every fifth push knocks it over, nearly always one from the side.
+- The controller has only been tested in simulation, where it knows the exact state and the exact model of the robot. The two physics engines agree on the order of
+  the strategies and nearly on the limits, but not on everything.
+- The footstep planner and the contact detection only know a flat floor.
+- Against a push from the side, taking a step adds nothing.
+- The hands move to a point, but their orientation is free, and they do not grasp. Collisions of the robot with itself are neither avoided nor simulated.
+- The controller does not know the joint limits. In the hardest pushes that the robot survives, a leg joint is at its stop.
 
-**It does not take much to save a walk.** Both robots are pushed to the left while the left foot is in the air. One puts its foot down where it had planned
-to, and falls two steps later. The other lands 0.04 s earlier and 3 cm further left:
+## Getting started
 
-<p align="center"><img src="docs/assets/recovery.png" width="100%" alt="Two walks seen from above, with footsteps, centre of mass, DCM and ZMP. a: with fixed footsteps the DCM leaves the feet after the push, and the robot falls. b: with free footsteps the next foot lands 0.04 s earlier and 3 cm further left, and the robot walks on."/></p>
-
-**Accuracy.** Without a push, the feet land within 4.1 cm of the plan at 0.8 m/s, and within 1.6 cm at 0.4 m/s. At 0.8 m/s no motor needs more than 94 % of
-what it can give. Steps of 45 cm (0.9 m/s) reach the torque limit of the hips, and steps of 50 cm fail.
-
-**Torques or positions?** Many robots take joint positions instead of torques. For this comparison the accelerations of stage c are integrated, and position
-motors follow them. Standing on the ankles, this is as good (10 % weaker in MuJoCo). The hips and a step gain nothing from it, because they need forces, not
-postures. And
-a walk with steps of 25 cm falls, where torques carry steps of 45 cm:
-
-| strongest push survived, mean of 8 directions | torques | positions | positions, motors without a torque limit |
-|---|:---:|:---:|:---:|
-| ankles | 321 N | 316 N | 341 N |
-| ankles, hips, a step | **505 N** | 310 N | 399 N |
-
-## Reproduce it step by step
-
-You need Linux and Python 3.10 or 3.11 (PyBullet has no wheels for later versions), and no GPU. Steps 1 to 5 work without ROS.
+Linux and Python 3.10 or 3.11 are required (PyBullet has no wheels for later versions), but no GPU. Steps 1 to 5 work without ROS.
 
 ### 1 · Set up the environment
 
@@ -193,7 +181,7 @@ python -m pip install --upgrade pip       # the pip of Ubuntu 22.04 is too old f
 pip install -e ".[dev,mujoco]"            # mujoco: the second physics engine
 ```
 
-This takes about a minute. The robot model comes with the packages, there is nothing else to download.
+This takes about a minute. The robot model comes with the packages.
 
 ### 2 · Check that it works
 
@@ -201,28 +189,27 @@ This takes about a minute. The robot model comes with the packages, there is not
 pytest -q -n auto
 ```
 
-51 tests, from the formulas to the robot that walks, in both physics engines: a few minutes of computing, spread over all your cores. The last line has to
-say `51 passed`.
+The 51 tests need a few minutes of computing, spread over all cores. The last line has to say `51 passed`.
 
 ### 3 · See every motion
 
-Each command simulates one motion and prints what happened. That takes about as long as the motion itself. Add `--gui` to watch, and `--engine mujoco` for
-the second physics engine.
+Each command simulates one motion and prints what happened, which takes about as long as the motion itself. Add `--gui` to watch, and `--engine mujoco` for the second
+physics engine, in which all of these motions end in the same way.
 
 | command | what you should see |
 |---|---|
-| `taloswbc tour` | everything in one go, 37 s: one leg, squat, walk with a push, bend, sideways, wave |
+| `taloswbc tour` | all motions in 37 s: one leg, squat, walk with a push, bend, sideways, wave |
 | `taloswbc one-leg` | two squats of 18 cm on the right leg while the right hand draws circles |
 | `taloswbc squat` | 30 cm down and up |
-| `taloswbc walk` | 10 steps of 40 cm; it walks 3.2 m |
-| `taloswbc walk --steps 22 --length 0.3 --turn 14` | round a bend |
-| `taloswbc stand --push 250 --use ankle` | **it falls**: too much for the ankles |
-| `taloswbc stand --push 250` | the hips save it |
-| `taloswbc stand --push 500 --angle 180 --use ankle,hip` | **it falls**: too much for the hips |
-| `taloswbc stand --push 500 --angle 180` | it takes steps back and stays up |
-| `taloswbc barrage` | six pushes of up to 600 N from all sides, one every 3.2 s; it stays up |
-| `taloswbc walk --push 250 --angle 180 --at 1.95 --fixed-steps` | **it falls** |
-| `taloswbc walk --push 250 --angle 180 --at 1.95` | it is thrown back, and walks on |
+| `taloswbc walk` | 10 steps of 40 cm; the robot walks 3.2 m |
+| `taloswbc walk --steps 22 --length 0.3 --turn 14` | a walk round a bend |
+| `taloswbc stand --push 250 --use ankle` | **the robot falls**, because the push is too strong for the ankles |
+| `taloswbc stand --push 250` | the robot also uses its hips and stays up |
+| `taloswbc stand --push 500 --angle 180 --use ankle,hip` | **the robot falls**, because the push is too strong for the hips |
+| `taloswbc stand --push 500 --angle 180` | the robot takes steps back and stays up |
+| `taloswbc barrage` | six pushes of up to 600 N from all sides, one every 3.2 s; the robot stays up |
+| `taloswbc walk --push 250 --angle 180 --at 1.95 --fixed-steps` | **the robot falls** |
+| `taloswbc walk --push 250 --angle 180 --at 1.95` | the robot is thrown back and walks on |
 
 A run without `--gui` ends like this:
 
@@ -234,8 +221,8 @@ walk: the robot is on its feet after 7.3 s
   highest torque: 92 % of the limit, in leg_left_3_joint
 ```
 
-`--angle` is where the push goes: 0 ahead, 90 to the left, 180 back. `--save run.npz` writes joints, torques, contact forces, centre of mass, ZMP, CMP
-and DCM to a file. From Python:
+`--angle` is the direction in which the push goes: 0 is ahead, 90 to the left and 180 back. `--save run.npz` writes the joints, torques, contact forces, centre of
+mass, ZMP, DCM and [CMP](docs/method.md#three-points-on-the-floor) to a file. From Python:
 
 ```python
 from taloswbc import experiments
@@ -247,20 +234,27 @@ print(run.fell, run["dcm"][-1])
 
 ### 4 · Repeat the measurements
 
-Every number and curve on this page comes from [`scripts/evaluate.py`](scripts/evaluate.py), which writes [`docs/data/results.json`](docs/data/results.json).
-A repetition in a new environment, with another version of Python, gave all of them again to five digits.
+The measurements on this page come from [`scripts/evaluate.py`](scripts/evaluate.py), which writes [`docs/data/results.json`](docs/data/results.json).
 
-| command | what it measures | on a server with 96 processes |
+| command | what it measures | with 96 processes |
 |---|---|:---:|
 | `python scripts/evaluate.py standing` | strongest push, 24 directions, 3 sets of strategies | 4 min |
 | `python scripts/evaluate.py barrage` | six pushes in a row, 24 random sequences, 4 forces, 2 pauses | 1 min |
 | `python scripts/evaluate.py walking` | 280 pushes in mid-stride: footsteps fixed, moving, moving and hurrying, and hurrying at full height | 1 min |
 | `python scripts/evaluate.py nominal` | speed, accuracy and torques without a push | 10 s |
-| `python scripts/evaluate.py interfaces` | torques against positions | 5 min |
-| `python scripts/evaluate.py reality` | how much delay, noise, weakness, load and slip the walk bears | 10 s |
+| `python scripts/evaluate.py interfaces` | torques compared with positions | 5 min |
+| `python scripts/evaluate.py reality` | how much delay, noise, weakness, load and slip the walk tolerates | 10 s |
 
-`python scripts/evaluate.py` runs all of them: about 7 core-hours, so some 55 minutes on 8 cores. `--jobs 4` leaves some cores free. With `--engine mujoco`
-the same measurements go to [`docs/data/results_mujoco.json`](docs/data/results_mujoco.json).
+These commands repeat all of them, also in MuJoCo and with a changed physics:
+
+```bash
+python scripts/evaluate.py                     # everything in PyBullet; --jobs 4 leaves some cores free
+python scripts/evaluate.py --engine mujoco     # everything in MuJoCo
+python scripts/evaluate.py standing walking --engine mujoco --setting stiff-floor     # or half-timestep
+```
+
+Everything in PyBullet takes about 7 core-hours. On 8 cores, this is some 55 minutes. The results from MuJoCo go to
+[`docs/data/results_mujoco.json`](docs/data/results_mujoco.json).
 
 ### 5 · Draw the figures, the film and the demo page
 
@@ -274,11 +268,11 @@ python scripts/figures/render_film.py                 # docs/assets/film.webp
 python -m http.server -d docs 8000                    # demo page: localhost:8000
 ```
 
-Only the pictures of RViz are not made by a script: they are a recording of the screen.
+Only the pictures of RViz are not made by a script. They are recordings of the screen.
 
 ### 6 · Run it with ROS 2
 
-**With Docker**, nothing else has to be installed. The first build takes some minutes:
+With Docker, nothing else has to be installed. The first build takes some minutes.
 
 ```bash
 docker build -f ros2/Dockerfile -t taloswbc .
@@ -288,7 +282,7 @@ docker run -it --rm --name taloswbc -e DISPLAY -e QT_X11_NO_MITSHM=1 \
   -v /tmp/.X11-unix:/tmp/.X11-unix taloswbc
 ```
 
-**On Ubuntu 22.04 with ROS 2 Humble** (`ros-humble-desktop`):
+On Ubuntu 22.04 with ROS 2 Humble (`ros-humble-desktop`), it runs without Docker:
 
 ```bash
 conda deactivate                               # ROS uses the Python of the system
@@ -303,15 +297,15 @@ colcon build && source install/setup.bash
 ros2 launch taloswbc_ros talos.launch.py       # RViz opens: drag the golden balls
 ```
 
-| option | |
+| launch option | effect |
 |---|---|
-| `tour:=true` | plays everything the robot can do, again and again |
-| `rviz:=false` | without a window |
+| `tour:=true` | plays all motions, again and again |
+| `rviz:=false` | runs without a window |
 | `gui:=true` | opens the window of PyBullet as well |
-| `real_time:=false` | as fast as the computer can |
+| `real_time:=false` | runs as fast as the computer can |
 | `rate:=1000` | rate of the fast loop: 250, 500 or 1000 Hz |
 
-Then talk to it from a second terminal (with Docker: `docker exec -it taloswbc bash`):
+Commands can be sent from a second terminal (with Docker: `docker exec -it taloswbc bash`):
 
 ```bash
 # walk round a bend, take a push from the right, stop
@@ -335,71 +329,70 @@ The six tests of the nodes drive the robot over topics only:
 python3 -m pytest -q src/taloswbc_ros/test     # in the workspace
 ```
 
-## Future work: from simulation to the real robot
+## ROS 2
 
-**This project ends in the simulator. It has not been on a real robot.** This is what I would do next, and what the simulation already says about it.
+The simulator and the controller can run as two separate ROS 2 nodes, which only exchange messages.
 
-### What the simulation gives away for free
+<p align="center"><img src="docs/assets/ros.png" width="100%" alt="The nodes and their topics. The simulator sends /robot_state to the controller, and the controller answers with /joint_torques, 500 times a second and in step. The cockpit in RViz or the tour sends the commands. RViz shows the robot at 100 Hz, and the balance markers and foot wrenches at 25 Hz."/></p>
 
-| in the simulator | on the robot |
-|---|---|
-| position and speed of the body are known exactly | nobody measures them: they have to be estimated from the IMU, the leg joints and the foot forces |
-| a torque arrives at once, and as commanded | gears have friction, motors have dynamics, and every message takes time |
-| masses and lengths are those of the model | cables, covers and batteries are not in the CAD file |
-| the floor is flat and hard, and the friction is known | it is none of these |
-| hands and legs pass through each other | they collide |
+Messages can arrive late, so the two nodes run in step. The simulator sends the complete state with a time stamp, the controller answers with 30 torques that carry the
+same stamp, and only then does the simulation move on by 2 ms. A slow computer therefore makes the robot slower, but not less stable. The run over ROS gives
+[exactly the same numbers](ros2/taloswbc_ros/test/test_loop.py) as the run in one process.
 
-### How much the walk bears already
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/rviz.webp" width="100%" alt="RViz: the mouse drags a golden ball in front of the robot, and its right hand follows on a curved path"/></td>
+<td>
 
-[`reality.py`](src/taloswbc/reality.py) puts one of these errors at a time between the controller and the robot. The controller does not know about it. The
-curves show how far the footsteps get from the plan during 12 steps at 0.8 m/s. In the red areas it is more than 10 cm, or the robot falls:
+RViz, the viewer of ROS, shows the robot, its DCM and ZMP, the next footsteps, and the force under each foot.
 
-<p align="center"><img src="docs/assets/reality.png" width="100%" alt="How far the footsteps get from the plan. It stays below 10 cm up to a delay of 8 ms, 8 % of lost torque, 15 kg of extra load on the chest, 0.05 rad/s of noise on the velocities, and down to a friction coefficient of 0.2."/></p>
+When a golden ball is dragged with the mouse, the hand on this side follows it. A right-click on the blue ball above the head opens a menu with the other commands.
 
-| error | still fine | too much |
-|---|:---:|:---:|
-| delay from the measurement to the torque | 8 ms | 10 ms |
-| torque lost in the joints | 8 % | 10 % |
-| unknown mass on the chest | 15 kg | 20 kg |
-| noise on all velocities | 0.05 m/s, rad/s | 0.07 |
-| friction of the floor | 0.2 | 0.15 |
+</td>
+</tr>
+</table>
 
-So load and floor are not the problem. **Torque accuracy is**, and after it the delay: this decides the order of the work. MuJoCo gives the same limits, only
-the delay may reach 10 ms there. The table is one walk with one error at a time. Errors that come together, or that are not in the list, will leave less.
+The commands are ordinary topics, so a keyboard, a joystick or another planner can send them, too:
 
-### What has to be added
+| topic | type | meaning |
+|---|---|---|
+| `/cmd_vel` | `geometry_msgs/Twist` | walk: ahead and to the left [m/s], turn [rad/s]; zero means stop |
+| `/stance` | `std_msgs/String` | `left`, `right` or `both`: stand on this foot |
+| `/squat` | `std_msgs/Float64` | lower the centre of mass by so many metres, up to 0.30 |
+| `/left_hand_goal`, `/right_hand_goal` | `geometry_msgs/PoseStamped` | a point for the hand, in `base_footprint` or `world`; an empty frame lets it go |
+| `/push` | `geometry_msgs/Vector3` | push the chest with this force [N] for 0.1 s |
+| `/reset` | service, `std_srvs/Empty` | begin again |
+| `/robot_state` | [`RobotState`](ros2/taloswbc_msgs/msg/RobotState.msg) | simulator to controller, 500 Hz |
+| `/joint_torques` | [`JointTorques`](ros2/taloswbc_msgs/msg/JointTorques.msg) | controller to simulator, 500 Hz |
 
-1. **A state estimator.** A Kalman filter that joins the IMU with the kinematics of the standing leg, and returns the pose and velocity of the base. Test
-   it in the simulator first, in the loop, in place of the exact state.
-2. **Joints that deliver the torque.** Identify the friction of every joint, compensate for it, and close a loop on the measured torque. The goal from the
-   table: errors well below 8 %. Joints that only take positions need another loop, which corrects the footing by the measured foot forces: following
-   positions alone, the walk falls in the simulation too.
-3. **A model of this very robot.** Identify masses and centres of mass from slow motions, with the hands and covers it really wears.
-4. **More limits in the quadratic program.** Joint positions and velocities, and the distance between hands, legs and body. TSID has the first two.
-5. **A controller that is never late.** The whole-body problem has to be solved within every millisecond or two. Python does it on average, not every time.
-   TSID, Pinocchio and ProxSuite are C++ libraries: the same few hundred lines belong into a
-   [ros2_control](https://control.ros.org/humble/index.html) plugin with a real-time thread.
-6. **Something that says no.** Limits on torque, speed and tilt, watched outside of the controller, that bring the robot down softly.
+## Transfer to the real robot
 
-### How the ROS 2 layout helps
+The controller has not been on a real robot. In simulation its task is easier, because it knows the exact state of the body, every torque arrives at once and as
+commanded, and the masses are those of the model.
 
-Only one node has to go. A **hardware bridge** takes the place of `simulator`: it fills `RobotState` from the estimator and the joint sensors, and passes
-`JointTorques` on to the joints. `controller`, `cockpit`, `tour` and RViz stay as they are. One rule changes: the real robot does not wait. The bridge must
-send at a fixed rate, and it must know what to do when an answer is late: hold the last torque for one cycle, then go to a safe stop.
+To see which of these differences matter most, [`reality.py`](src/taloswbc/reality.py) adds one error at a time between the controller and the robot. The curves show
+how far the footsteps get from the plan in a walk at 0.8 m/s. In the red areas it is more than 10 cm, or the robot falls.
 
-### In which order
+<p align="center"><img src="docs/assets/reality.png" width="100%" alt="How far the footsteps get from the plan with a delay, with lost torque, with extra load on the chest, with noise on the velocities, and with less friction. The limits are in docs/real-robot.md."/></p>
 
-1. **All errors of the table at once**, drawn at random, in both physics engines. [What depends on one of them](#sim-to-sim-transfer-the-same-controller-in-mujoco)
-   shows here, where nothing breaks: hurried footsteps have already failed this test.
-2. **On the gantry, feet in the air**: signs and order of the joints, single joints, gravity compensation, the emergency stop.
-3. **Feet on the floor, rope slack**: stand, shift the weight, small pushes by hand.
-4. **Squat, then one leg.** Slow motions show the errors of the model.
-5. **Steps on the spot**, then steps of 10 cm at 0.2 m/s, then longer ones. In the simulation such a walk needs 66 % of the torque limits, against 93 % at 0.8 m/s.
-6. **Pushes while walking**, last, and still on the rope.
+The accuracy of the torques matters most, because the walk tolerates a loss of 8 % of the torque, but not of 10 %. The delay from the measurement to the torque comes
+next, with a limit between 8 and 10 ms. Several errors at once will leave less room than these single ones.
 
-After each stage, play the recorded commands into the simulator and compare. Where the curves part is the next thing to model.
+Before a test on the robot, these parts would have to be added:
+
+1. a state estimator for the pose and velocity of the body
+2. joints that deliver the commanded torque, with errors well below 8 %
+3. a model with the measured masses of this particular robot
+4. constraints in the QP for the joint limits and against collisions of the robot with itself
+5. a real-time implementation in C++, because the QP in Python is not always solved in time
+6. a separate safety monitor, which brings the robot down softly
+
+In the ROS 2 setup, a bridge to the hardware would replace the simulator. [docs/real-robot.md](docs/real-robot.md) describes these parts, the limits for all errors, and
+the order of the tests on the robot.
 
 ## Repository
+
+The code consists of about 2,300 lines of Python, and 550 more for ROS 2.
 
 ```text
 src/taloswbc/
@@ -412,7 +405,7 @@ src/taloswbc/
   footsteps.py     where the feet go, and when
   mpc.py           model predictive control of the DCM and the footsteps
   swing.py         smooth paths for feet and hands
-  walk.py          all of it in one walking controller
+  walk.py          the walking controller, which combines the parts above
   pilot.py         one controller for all motions, driven by commands
   tour.py          the commands of the tour
   reality.py       delay, noise, weak motors, ...
@@ -422,19 +415,9 @@ ros2/
   taloswbc_ros/    the nodes, the launch file, the RViz layout, their tests
   Dockerfile       ROS 2 Humble with all of it
 scripts/           measurements, figures, film, recordings for the demo page
-tests/             51 checks, from the formulas to the robot that walks, in both engines
-docs/              method, results, demo page
+tests/             51 tests, from the formulas to the walking robot, in both engines
+docs/              method, further results, transfer to the real robot, demo page
 ```
-
-## Limits
-
-- **Simulation only.** The controller sees the exact state and the exact model; [the section above](#future-work-from-simulation-to-the-real-robot) says what that hides.
-- **Flat floor.** The footstep planner and the contact detection know nothing else.
-- **Sideways, a step adds nothing.** The foot on the side of the fall carries the weight and cannot lift, and the other one must not cross it.
-- **Hands go to a point.** Their direction is free, and they do not grasp. Collisions of the robot with itself are neither avoided nor simulated.
-- **The numbers belong to simulators.** A second one agrees on the ranking of the strategies and nearly on the limits, but not on everything:
-  [see above](#sim-to-sim-transfer-the-same-controller-in-mujoco).
-- **The controller knows no joint limits.** In the hardest pushes that it survives, a leg joint is at its stop.
 
 ## Citation
 

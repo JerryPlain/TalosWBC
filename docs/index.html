@@ -4,9 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>TalosWBC: Whole-Body Humanoid Control from Push Recovery to One-Leg Squats</title>
-    <meta name="description" content="A 90 kg humanoid under one controller: it squats on one leg, draws in the air, walks, and you can push it. Whole-body control and model predictive walking in simulation, with ROS 2." />
+    <meta name="description" content="One controller with which the simulated humanoid robot TALOS walks, squats on one leg, moves its hands and recovers from pushes. Model predictive control corrects the footsteps, and whole-body control computes the joint torques." />
     <meta property="og:title" content="TalosWBC: Whole-Body Humanoid Control from Push Recovery to One-Leg Squats" />
-    <meta property="og:description" content="A 90 kg humanoid under one controller: it squats on one leg, draws in the air, walks, and you can push it." />
+    <meta property="og:description" content="One controller with which the simulated humanoid robot TALOS walks, squats on one leg, moves its hands and recovers from pushes." />
     <meta property="og:image" content="https://jerryplain.github.io/TalosWBC/assets/film.png" />
     <meta name="theme-color" content="#0e141c" />
     <link rel="icon" href="https://jerryplain.github.io/assets/img/sz-mark.svg" type="image/svg+xml" />
@@ -42,27 +42,27 @@
         <div class="hero">
           <div>
             <h1>TalosWBC</h1>
-            <p class="hero__line">A 90 kg humanoid under one controller. It squats on one leg, draws in the air, walks, and you can push it.</p>
-            <a class="watch" href="#video"><i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.6v12.8L14 8z" /></svg></i>Watch it explained <span>2:59</span></a>
+            <p class="hero__line">One controller with which a 90 kg humanoid robot walks, squats on one leg, moves its hands and recovers from pushes.</p>
+            <a class="watch" href="#video"><i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.6v12.8L14 8z" /></svg></i>Watch the video <span>2:59</span></a>
           </div>
           <dl class="story">
             <div>
-              <dt>Why</dt>
-              <dd>A humanoid stands on two small soles. The floor can only push back <b>inside their outline</b>, so a firm shove is enough to tip it over.</dd>
+              <dt>Motivation</dt>
+              <dd>A humanoid robot stands on two small soles, and the floor can push back only <b>where the soles touch it</b>. A firm push is therefore enough to tip the robot over.</dd>
             </div>
             <div>
               <dt>Goal</dt>
-              <dd>One controller for all 30 motors that balances, squats, reaches and walks. <b>No learning</b>: every torque follows from the physics of the robot.</dd>
+              <dd>One controller should move all 30 joints so that the robot keeps its balance, walks, squats and reaches for points. The torques are <b>computed from the physics of the robot</b>, without any learning.</dd>
             </div>
             <div>
-              <dt>Outcome</dt>
-              <dd>It walks at <b>0.8 m/s</b>, and with its hips and a step <b>it takes pushes 60 % stronger</b> than with its ankles alone. On the move it puts its feet to where they catch it.</dd>
+              <dt>Result</dt>
+              <dd>The robot walks at <b>0.8 m/s</b>. With its hips and a step, it survives pushes that are <b>60 % stronger</b> than with its ankles alone. While it walks, it recovers by moving its next footsteps.</dd>
             </div>
           </dl>
         </div>
 
-        <div class="stage" id="stage" data-label="The humanoid being pushed; drag to look around">
-          <p class="stage__wait">Waking the robot</p>
+        <div class="stage" id="stage" data-label="The humanoid robot, which can be pushed. Drag to look around.">
+          <p class="stage__wait">Loading the robot</p>
           <div class="acts acts--top">
             <div class="seg" id="moves">
               <button type="button" data-move="one-leg">One leg</button>
@@ -72,7 +72,7 @@
             </div>
           </div>
           <div class="panel"><canvas id="dial" tabindex="0" role="application" aria-label="Direction and strength of the push. Arrow keys left and right turn it, up and down change its strength."></canvas></div>
-          <p class="hint" id="hint">Push it: aim on the dial, further out is harder</p>
+          <p class="hint" id="hint">Push the robot with the dial</p>
           <div class="acts">
             <div class="seg" id="ways">
               <button type="button" class="other" data-way="ankle">Ankles</button>
@@ -84,19 +84,20 @@
         <div class="under">
           <p id="speed">&nbsp;</p>
           <p class="key">
-            <span class="is-area"><b>support polygon</b>, where the floor can push back</span>
-            <span style="--k: var(--ours)"><b>ZMP</b>, where it does</span>
+            <span class="is-area"><b>support polygon</b>, spanned by the feet</span>
+            <span style="--k: var(--ours)"><b>ZMP</b>, where the floor pushes back</span>
             <span style="--k: var(--gold)"><b>DCM</b>, where the robot is falling to</span>
           </p>
         </div>
         <p class="fine">
-          The outline on the dial is the strongest push the robot survives. 250 N for a tenth of a second makes all of its 90 kg move at 28 cm/s. Every push here
-          plays back its own run of the simulation, 360 in all.
+          On the dial, the push goes from the center outwards, and it is stronger further out. It acts on the chest for 0.1&nbsp;s. With 250&nbsp;N, it makes the whole robot
+          28&nbsp;cm/s faster. The outlines show, for every direction, the strongest push that the robot survives with its ankles (pink), with its hips as well (yellow) and with
+          a step (blue). Each of the 360 pushes is a recording of its own simulation.
         </p>
 
         <section class="part" id="video">
-          <h2>The project, explained</h2>
-          <p class="part__line">What the problem is, how it is solved, and what comes out of it. With a voice, and with captions.</p>
+          <h2>Video</h2>
+          <p class="part__line">The video explains the problem, the method and the results. It has a voice and captions.</p>
           <div class="told">
             <video controls playsinline preload="none" width="1920" height="1080" poster="assets/explained.jpg?v=2d93e0fc" src="assets/explained.mp4?v=2d93e0fc"></video>
             <button type="button" aria-label="Play the video"><i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.6v12.8L14 8z" /></svg></i></button>
@@ -104,24 +105,26 @@
         </section>
 
         <section class="part" id="how">
-          <h2>How it works</h2>
-          <p class="part__line">One rule of physics, and two small optimization problems on top of it. Nothing is learned.</p>
+          <h2>Method</h2>
+          <p class="part__line">The controller describes the balance of the robot with a simple model, uses this model to plan the next steps, and then computes the torques of all joints. Nothing is learned from data.</p>
           <div class="how">
             <article>
               <img src="assets/how-balance.webp" width="900" height="714" loading="lazy" alt="The robot from the side, pushed from behind. A line runs from its center of mass down to the ZMP under its toes. The DCM lies between the two. Next to it, the same three points between the soles, from above." />
               <div>
                 <h3>Balance: ZMP and DCM</h3>
-                <p>Thirty joints are too many to think about at once. So for its balance, the robot is an <b>inverted pendulum</b>: one mass on a thin leg. The leg stands where the floor pushes back, on the <b style="--c: var(--ours)">zero-moment point (ZMP)</b>. It can never leave the soles.</p>
-                <p>Where it is falling to depends on its position and its speed. Together, they are the <b style="--c: var(--gold)">divergent component of motion (DCM)</b>: position plus speed over ω. The DCM runs away from the ZMP, twice as far every 0.2 s. So the ankles put the ZMP on its far side, and push it back. Beyond the soles they cannot follow: then the hips swing, or the robot takes a step.</p>
+                <p>To plan ahead, the controller needs a simpler model than the whole robot with its 30 joints. It treats the robot as one mass on a thin leg, which is called the <b>linear inverted pendulum model (LIPM)</b>. The leg stands on the <b style="--c: var(--ours)">zero-moment point (ZMP)</b>, where the floor pushes back. This point always lies inside the support polygon.</p>
+                <p>Where the robot is falling to depends on its position and on its speed. Both together give the <b style="--c: var(--gold)">divergent component of motion (DCM)</b>. It moves away from the ZMP, and the distance between them doubles about every 0.2 s. To stop a fall, the ankles shift the ZMP further out than the DCM, which drives the DCM back. If the soles are too small for this, the robot also turns its upper body and its arms, or it takes a step. This raises the strongest push that it survives from 332 to 539&nbsp;N on average.</p>
+                <p>In the formulas, <i>c</i> is the position of the center of mass and <i>&#267;</i> its speed, <i>&xi;</i> is the DCM, and <i>p</i> is the ZMP. The constant <i>&omega;</i> depends only on gravity and on the height of the center of mass.</p>
                 <img class="eq" src="assets/eq-dcm.svg" width="342" height="42" alt="The DCM xi equals the position c plus the speed c-dot over omega. Its rate of change is omega times xi minus the ZMP p." />
               </div>
             </article>
             <article>
-              <img src="assets/how-plan.webp" width="900" height="650" loading="lazy" alt="The plan from above, just after a push from the left: the next footsteps have moved away from the planned ones, to where the predicted path of the DCM leads." />
+              <img src="assets/how-plan.webp" width="900" height="650" loading="lazy" alt="The plan from above, right after a push from the left: the next footsteps have moved away from the planned ones, to where the predicted path of the DCM leads." />
               <div>
-                <h3>Where to step: model predictive control</h3>
-                <p>A step takes half a second, so it has to be planned ahead. 50 times a second, the <b>MPC</b> plans the next 1.5 seconds: 30 ZMPs, and how far the coming footsteps move. Every ZMP has to be inside a foot, and the DCM has to end where the walk can go on.</p>
-                <p>In the picture, a push from the left has just thrown the DCM off its path. One plan later, the footsteps are where they catch it.</p>
+                <h3>Footsteps: model predictive control</h3>
+                <p>A walking robot mostly stands on one foot, and after a push it is often not enough to shift the ZMP under this foot. The next foot also has to land in the right place. Since a step takes half a second, this has to be planned ahead.</p>
+                <p><b>Model predictive control (MPC)</b> makes a new plan 50 times a second. It predicts the DCM for the next 1.5 seconds and chooses the ZMPs for this time and the shifts of the next footsteps. Every ZMP has to lie inside the support polygon, and at the end of the plan the DCM should be where the walk can go on. In a test with 280 pushes, moving the footsteps prevented 150 falls and caused none.</p>
+                <p>The picture shows the plan right after a push from the left. The next footsteps have moved to where the DCM leads. With the formula, the DCM is predicted from one moment <i>k</i> to the next, which is <i>T</i>&nbsp;=&nbsp;0.05&nbsp;s later.</p>
                 <img class="eq" src="assets/eq-plan.svg" width="450" height="40" alt="The DCM of the next moment, xi k plus one, equals e to the omega T times xi k plus one minus e to the omega T times the ZMP p k, with p k inside a foot." />
               </div>
             </article>
@@ -129,9 +132,9 @@
               <img src="assets/how-body.webp" width="900" height="714" loading="lazy" alt="The robot squats on one leg and draws a circle. Its tasks with their weights: standing foot ten thousand, center of mass one thousand, foot in the air twenty, hand two, posture one hundredth." />
               <div>
                 <h3>All joints: whole-body control</h3>
-                <p>The plan only knows one mass and two feet. 1,000 times a second, a <b>quadratic program (QP)</b> turns it into 30 joint torques.</p>
-                <p>Both feet, the center of mass, the hand and the posture all need the same joints. So every goal is a task with a <b style="--c: var(--gold)">weight</b>: the standing foot counts most, the posture least.</p>
-                <p>The equations of motion, the friction of the floor and the limits of the motors are no tasks. They always hold.</p>
+                <p>The plan describes one mass and two feet, but the robot needs a torque for each of its 30 joints. Several goals also need the same joints. In the picture, for example, the robot squats on one leg, and its center of mass has to stay above the foot while its hand draws a circle.</p>
+                <p>Every goal is therefore a task with a <b style="--c: var(--gold)">weight</b>, which sets its priority. The standing foot has the highest weight and the posture the lowest. A <b>quadratic program (QP)</b> finds the accelerations <i>v&#775;</i> and contact forces <i>&lambda;</i> that fulfill the tasks as well as possible, 1,000 times a second. The joint torques <i>&tau;</i> follow from them.</p>
+                <p>The equations of motion, the friction of the floor and the torque limits are constraints, so they hold in every solution. If the joints receive positions instead of these torques, the hips and a step bring no gain.</p>
                 <img class="eq" src="assets/eq-body.svg" width="326" height="65" alt="Minimize over accelerations v-dot and contact forces lambda the weighted sum of squared task errors." />
                 <p class="eqs">
                   <img class="eq" src="assets/eq-motion.svg" width="239" height="38" alt="The equations of motion hold: M v-dot plus b equals the joint torques tau plus the contact forces lambda." />
@@ -140,13 +143,13 @@
               </div>
             </article>
           </div>
-          <p class="fine"><a href="https://github.com/JerryPlain/TalosWBC/blob/main/docs/method.md">The method in detail</a></p>
+          <p class="fine">The <a href="https://github.com/JerryPlain/TalosWBC/blob/main/docs/method.md">detailed description of the method</a> contains the formulas, the parameters and the publications on which it is based.</p>
         </section>
 
         <section class="part">
-          <h2>Push it while it walks</h2>
-          <p class="part__line">Now it is harder: one foot is always in the air. What saves the robot is its next step. The one with the <b class="ours">blue hands</b> may change that step. What the one with the <b class="other">pink hands</b> may do is <strong>up to you</strong>. Both get the same push.</p>
-          <div class="stage stage--wide" id="race" data-label="Two robots walking side by side and being pushed; drag to turn">
+          <h2>Pushes while walking</h2>
+          <p class="part__line">A push is harder to survive while walking, because the robot stands on one foot most of the time. Here two robots receive the same push. The one with the <b class="ours">blue hands</b> may move its next footsteps and land its foot earlier. For the one with the <b class="other">pink hands</b>, both can be switched on and off.</p>
+          <div class="stage stage--wide" id="race" data-label="Two robots that walk side by side and are pushed. Drag to look around.">
             <p class="stage__wait">Loading the recordings</p>
             <div class="acts acts--top">
               <div class="seg" id="walk-from" role="group" aria-label="Where the push comes from">
@@ -160,9 +163,9 @@
             <div class="panel"><canvas id="walk-dial" tabindex="0" role="application" aria-label="Direction and strength of the push. Arrow keys left and right turn it, up and down change its strength."></canvas></div>
             <div class="acts">
               <div class="can" id="walk-can" role="group" aria-label="What the robot with the pink hands may do">
-                <span>Pink may step</span>
-                <button type="button" data-can="move" aria-pressed="false"><i></i>to another place</button>
-                <button type="button" data-can="hurry" aria-pressed="false"><i></i>earlier</button>
+                <span>Pink may</span>
+                <button type="button" data-can="move" aria-pressed="false"><i></i>move its footsteps</button>
+                <button type="button" data-can="hurry" aria-pressed="false"><i></i>land earlier</button>
               </div>
             </div>
           </div>
@@ -175,65 +178,73 @@
             <p id="walk-free" class="ours"><span><b>Blue</b> <span></span></span><strong></strong><em></em></p>
           </div>
           <p class="fine">
-            Every field of the dial is one push: its direction, and further out it is harder, from 100 to 400 N for a tenth of a second. Now chosen: <span id="walk-push"></span>.
-            <b class="other">Pink fields</b>: your robot stays up. <b class="ours">Blue fields</b>: only the other one does. Grey: both fall. The push always comes while the left
-            foot is in the air, and each one plays back its own run of the simulation, 336 in all. White outlines on the floor are the planned steps. Stepping to
-            another place is what saves the walk. Stepping earlier helps here, in PyBullet, but not in MuJoCo: there it prevents 19 falls and causes 19.
+            Every field on the dial is one push of 0.1&nbsp;s, with 100&nbsp;N near the center and up to 400&nbsp;N at the edge. The chosen push is <span id="walk-push">250 N from the front</span>. In the
+            <b class="other">pink fields</b> the pink robot stays up, in the <b class="ours">blue fields</b> only the blue one does, and in the gray fields both fall. The push always
+            comes while the left foot is in the air, and the white outlines on the floor are the planned footsteps. All 336 recordings were simulated in PyBullet. The robot mainly
+            stays up because it may move its footsteps. Landing earlier helps here, but not in the physics engine MuJoCo, where it prevents 19 falls and causes 19.
           </p>
         </section>
 
         <section class="part">
-          <h2>What each answer is worth</h2>
+          <h2>Results</h2>
           <div class="duels">
             <div class="duel">
-              <h3>Strongest push it stands, mean of 24 directions <span>(higher is better)</span></h3>
+              <h3>Strongest push survived, mean of 24 directions <span>(higher&nbsp;is&nbsp;better)</span></h3>
               <p class="ours"><b>539<small>N</small></b><em>ankles, hips and a step</em><i style="--v: 75"></i></p>
               <p class="other"><b>332<small>N</small></b><em>ankles only</em><i style="--v: 46"></i></p>
             </div>
             <div class="duel">
-              <h3>The same in its weakest direction <span>(higher is better)</span></h3>
+              <h3>Strongest push survived in the weakest direction <span>(higher&nbsp;is&nbsp;better)</span></h3>
               <p class="ours"><b>400<small>N</small></b><em>ankles, hips and a step</em><i style="--v: 56"></i></p>
               <p class="other"><b>230<small>N</small></b><em>ankles only</em><i style="--v: 32"></i></p>
             </div>
             <div class="duel">
-              <h3>Falls when pushed with 250 N while walking <span>(lower is better)</span></h3>
-              <p class="ours"><b>18<small>%</small></b><em>the next steps may move</em><i style="--v: 18"></i></p>
+              <h3>Falls after a push of 250 N while walking <span>(lower&nbsp;is&nbsp;better)</span></h3>
+              <p class="ours"><b>18<small>%</small></b><em>footsteps may move</em><i style="--v: 18"></i></p>
               <p class="other"><b>92<small>%</small></b><em>fixed footsteps</em><i style="--v: 92"></i></p>
             </div>
           </div>
           <p class="fine">
-            All in simulation, with PyBullet. A push acts on the chest for 0.1 s. Standing: raised in steps of 10 N until the robot falls. Walking: 40 pushes, from 8
-            directions at 5 moments of a step. Sim-to-sim transfer: moved to MuJoCo without any tuning, the same controller reaches nearly the same numbers: 525 against 330 N, 400 against
-            230 N, 20 against 92 %. <a href="https://github.com/JerryPlain/TalosWBC#sim-to-sim-transfer-the-same-controller-in-mujoco">Both in comparison</a>
+            These results come from the simulator PyBullet. For the standing robot, the force was raised in steps of 10&nbsp;N until the robot fell. The walking robot received
+            40 pushes, from 8 directions at 5 moments of a step. As a sim-to-sim transfer, the same controller was then tested in MuJoCo without any tuning. The numbers are nearly
+            the same there, with 525 against 330&nbsp;N, 400 against 230&nbsp;N, and 20 against 92&nbsp;%. The README
+            <a href="https://github.com/JerryPlain/TalosWBC#sim-to-sim-transfer-to-mujoco">compares both simulators</a>.
           </p>
         </section>
 
         <section class="part">
           <h2>The same controller in ROS 2</h2>
-          <p class="part__line">The simulator and the controller are two programs that only exchange messages. Drag the ball in RViz, and the hand follows.</p>
+          <p class="part__line">The simulator and the controller can also run as two separate programs that only exchange messages over ROS 2. The picture shows RViz, the viewer of ROS. The mouse drags a ball there, and the hand of the robot follows it.</p>
           <div class="wire">
             <img src="assets/rviz.webp" alt="RViz, the viewer of ROS: the mouse drags a ball in front of the robot, and the right hand follows it" loading="lazy" width="760" height="640" />
             <dl>
               <div>
-                <dt>500 times a second</dt>
-                <dd>The simulator sends what the robot senses. The controller answers with 30 torques.</dd>
+                <dt>Messages</dt>
+                <dd>The simulator sends the state of the robot 500 times a second, and the controller answers with 30 torques.</dd>
               </div>
               <div>
-                <dt>No drift</dt>
-                <dd>Each side waits for the message of the other. On a slow computer the robot gets slower, never less stable.</dd>
+                <dt>Timing</dt>
+                <dd>Each program waits for the message of the other one. A slow computer therefore makes the robot slower, but not less stable.</dd>
               </div>
               <div>
-                <dt>Your turn</dt>
-                <dd>A keyboard, a slider or your own program can steer it: walking speed, height, one leg, hands. <a href="https://github.com/JerryPlain/TalosWBC#ros-2">How it is connected</a></dd>
+                <dt>Commands</dt>
+                <dd>A keyboard, a slider or another program can set the walking speed, the height, the standing leg and the goals of the hands. The README lists <a href="https://github.com/JerryPlain/TalosWBC#ros-2">all topics</a>.</dd>
               </div>
             </dl>
           </div>
         </section>
 
+        <section class="part">
+          <h2>Limitations</h2>
+          <p class="part__line">The controller has only been tested in simulation. There it knows the exact state of the robot, and every torque arrives at once and as commanded. The floor is always flat, the hands do not grasp, and collisions of the robot with itself are neither avoided nor simulated.</p>
+          <p class="part__line">When errors are added to the simulation, the accuracy of the torques matters most. The walk tolerates a loss of 8&nbsp;% of the torque, but not of 10&nbsp;%.</p>
+          <p class="fine">The README describes <a href="https://github.com/JerryPlain/TalosWBC#transfer-to-the-real-robot">what a transfer to the real robot would need</a>.</p>
+        </section>
+
         <section class="part blog" id="blog">
           <div>
-            <h2>Behind the project</h2>
-            <p class="part__line">Curious about the implementation details, the dead ends, and my thoughts on where this goes next? I am writing them up on my blog.</p>
+            <h2>Blog post</h2>
+            <p class="part__line">I am writing a blog post about the implementation, the attempts that did not work, and possible next steps.</p>
           </div>
           <a class="blog__go" href="https://jerryplain.github.io/blog/">
             <span>Visit my blog<svg viewBox="0 0 16 16" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" /></svg></span>
@@ -268,7 +279,7 @@
         <a href="https://jerryplain.github.io/projects/">All projects</a>
       </footer>
     </div>
-    <script type="module" src="demo/app.js?v=3"></script>
+    <script type="module" src="demo/app.js?v=4"></script>
     <script type="module" src="demo/told.js?v=1"></script>
   </body>
 </html>

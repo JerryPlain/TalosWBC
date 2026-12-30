@@ -77,12 +77,12 @@ async function stand() {
   }
   function say(name) {
     const words = {
-      "one-leg": "Two squats on one foot, while the hand draws circles",
-      squat: "Down 30 cm and up, upright all the way",
-      turn: "22 steps round a bend, planned again 50 times a second",
-      tour: "Everything in one go, from one controller",
+      "one-leg": "Squats on one leg while a hand draws circles",
+      squat: "A squat of 30 cm with an upright body",
+      turn: "A walk of 22 steps round a bend",
+      tour: "All motions with the same controller",
     };
-    say.now = name ? words[name] : `${want.force} N ${pushedFrom(want.angle)}, for a tenth of a second`;
+    say.now = name ? words[name] : `${want.force} N ${pushedFrom(want.angle)}`;
     $("speed").textContent = say.now;
     document.querySelectorAll("#moves button").forEach((b) => b.classList.toggle("is-on", b.dataset.move === name));
   }
@@ -150,10 +150,10 @@ async function stand() {
     const run = actor.recording;
     const state = actor.show(t, glide);
     if (t >= run.duration) {
-      if (!ended && run.force) $("speed").textContent = `${say.now}: ${run.fell ? "down" : "still standing"}`;
+      if (!ended && run.force) $("speed").textContent = `${say.now}: ${run.fell ? "it falls" : "it stays up"}`;
       ended += dt;
       if (!mine && ended > 1.1 && !reduced) tour();
-    } else if (run.fell && state.com[2] < 0.45) $("speed").textContent = `${say.now}: down`;
+    } else if (run.fell && state.com[2] < 0.45) $("speed").textContent = `${say.now}: it falls`;
 
     // the camera follows a robot that walks off
     const k = Math.min(1, dt * 2.2);
@@ -188,10 +188,10 @@ async function walk() {
 
   const want = { move: false, hurry: false, angle: 180, force: 250 };
   const MAY = {
-    plan: "keeps to its plan",
-    move: "may step to another place",
-    hurry: "may step earlier",
-    both: "may step to another place, and earlier",
+    plan: "keeps its planned footsteps",
+    move: "may move its footsteps",
+    hurry: "may land its foot earlier",
+    both: "may move its footsteps and land earlier",
   };
   const chosen = () => (want.move ? (want.hurry ? "both" : "move") : want.hurry ? "hurry" : "plan");
   const pair = [
@@ -229,7 +229,7 @@ async function walk() {
       p.actor.play(p.run);
       const [may, , count] = p.says.children;
       may.lastElementChild.textContent = MAY[i ? "both" : name];
-      count.textContent = `stays up after ${list.filter((r) => !r.fell).length} of ${list.length} pushes`;
+      count.textContent = `survives ${list.filter((r) => !r.fell).length} of ${list.length} pushes`;
     });
     $("walk-push").textContent = `${want.force} N ${pushedFrom(want.angle)}`;
     end = Math.max(...pair.map((p) => p.run.duration));
@@ -313,7 +313,7 @@ async function walk() {
       goal[1] += p.actor.last[1] * 0.4;
       const down = p.run.fell && p.actor.last[2] < 0.55 && t > at;
       const word = p.says.children[1];
-      word.textContent = down ? "It falls" : t < at ? "It walks" : !p.run.fell && t > at + 2 ? "It stays up" : "Pushed";
+      word.textContent = down ? "It falls" : t < at ? "It walks" : !p.run.fell && t > at + 2 ? "It stays up" : "It is pushed";
       word.classList.toggle("is-down", down);
     }
     const [dx, dy] = goal.map((g, i) => (g - went[i]) * (playing ? Math.min(1, dt * 6) : 1));
