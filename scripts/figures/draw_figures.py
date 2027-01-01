@@ -1,11 +1,10 @@
 """Draw the README figures (PNG and PDF, docs/assets).
 
 python scripts/figures/draw_figures.py motions     # from the recordings of the demo page; needs a browser
-python scripts/figures/draw_figures.py limits reality      # from docs/data/results.json and results_mujoco.json
-python scripts/figures/draw_figures.py recovery    # simulates two walks
+python scripts/figures/draw_figures.py reality     # from docs/data/results.json
 python scripts/figures/draw_figures.py ros         # around a picture of RViz, docs/assets/rviz.png
 
-The overview figure has a folder of its own: overview/draw.py.
+The pipeline figure and the results figure have a folder of their own: scripts/paper_figures.
 """
 
 from __future__ import annotations
@@ -15,11 +14,10 @@ import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.patches import Polygon, Rectangle
-from style import ALL, ASSETS, INK, LEAST, MORE, MUTED, PALE, TEXT, WIDTH, arrow, save, title, use_style
+from matplotlib.patches import Rectangle
+from style import ALL, ASSETS, LEAST, MUTED, TEXT, WIDTH, arrow, save, title, use_style
 
 RESULTS = ASSETS.parent / "data" / "results.json"
-SECOND = ASSETS.parent / "data" / "results_mujoco.json"
 
 
 def motions() -> None:
@@ -72,134 +70,6 @@ def motions() -> None:
         for i, line in enumerate(lines):
             figure.text(left + 0.015, 0.085 - 0.055 * i, line, fontsize=9.2, color=TEXT, va="baseline")
     save(figure, "motions")
-
-
-def limits() -> None:
-    """How strong a push the robot takes: standing, by direction; walking, by force. Thin and dashed: MuJoCo."""
-    results, second = json.loads(RESULTS.read_text()), json.loads(SECOND.read_text())
-    figure = plt.figure(figsize=(WIDTH, 3.5))
-    thin = {"lw": 1.1, "ls": (0, (3.2, 2)), "zorder": 5}
-
-    polar = figure.add_axes((0.055, 0.1, 0.285, 0.684), projection="polar")
-    polar.set_theta_zero_location("N")
-    standing = results["standing"]
-    angles = np.radians([*standing["angles"], 360])
-    names = {"ankle": "ankles", "ankle + hip": "ankles, hips", "ankle + hip + step": "ankles, hips, a step"}
-    for (name, force), colour in zip(standing["force"].items(), (LEAST, MORE, ALL)):
-        force = np.array([*force, force[0]])
-        polar.plot(
-            angles, force, color=colour, lw=2, zorder=4, label=f"{names[name]}\nmean {np.mean(force[:-1]):.0f} N"
-        )
-        polar.fill(angles, force, color=colour, alpha=0.07, lw=0)
-        again = second["standing"]["force"][name]
-        polar.plot(angles, [*again, again[0]], color=INK, **thin)
-    polar.set(ylim=(0, 760), yticks=[200, 400, 600], xticks=np.radians([0, 90, 180, 270]), yticklabels=[])
-    polar.set_xticklabels(["forward", "left", "back", "right"])
-    for label, (h, v) in zip(polar.get_xticklabels(), [("center", "bottom"), ("right", "center"), ("center", "top"),
-                                                       ("left", "center")]):  # fmt: skip
-        label.set(ha=h, va=v)
-    polar.tick_params(axis="x", pad=-2)
-    polar.spines["polar"].set_visible(False)
-    for angle, radius, side, words in ((-112, 185, "right", "200 N"), (-135, 625, "left", "600 N")):
-        polar.text(np.radians(angle), radius, words, fontsize=8.5, color=MUTED, ha=side, va="center")
-
-    axes = figure.add_axes((0.665, 0.155, 0.31, 0.505))
-    walking = results["walking"]
-    force = walking["forces"]
-    for (name, table), colour in zip(walking["survived"].items(), (LEAST, MORE, ALL)):
-        share = 100 * np.array(table).reshape(len(force), -1).mean(1)
-        axes.plot(force, share, color=colour, lw=2, marker="o", ms=6.5, mec="white", mew=1.3, label=name, clip_on=False)
-        share = 100 * np.array(second["walking"]["survived"][name]).reshape(len(force), -1).mean(1)
-        axes.plot(force, share, color=colour, clip_on=False, **thin)
-    axes.set(xlim=(90, 410), ylim=(0, 102), xticks=[100, 200, 300, 400], yticks=[0, 25, 50, 75, 100])
-    axes.set_yticklabels(["0", "25", "50", "75", "100 %"])
-    axes.set_xlabel("force of the push [N]")
-    axes.grid(axis="y")
-
-    title(figure, 0.015, 0.93, "a", "Standing: the strongest push it survives")
-    title(figure, 0.61, 0.93, "b", "Walking: share of pushes survived")
-    style = {"fontsize": 9.5, "labelcolor": TEXT, "handlelength": 1.3}
-    where = {"loc": "center left", "bbox_to_anchor": (0.418, 0.462), "labelspacing": 0.9}
-    figure.legend(*polar.get_legend_handles_labels(), **where, **style)
-    engines = [plt.Line2D([], [], color=INK, lw=2), plt.Line2D([], [], color=INK, **thin)]
-    where = {"loc": "center left", "bbox_to_anchor": (0.418, 0.135), "labelspacing": 0.35}
-    figure.legend(engines, ["PyBullet", "MuJoCo"], **where, **style)
-    where = {"loc": "upper left", "bbox_to_anchor": (0.602, 0.905), "labelspacing": 0.2}
-    figure.legend(*axes.get_legend_handles_labels(), **where, **style)
-    save(figure, "limits")
-
-
-def recovery() -> None:
-    """The same push to the left in mid-stride, seen from above."""
-    from taloswbc import experiments
-    from taloswbc.footsteps import Schedule, Timing
-    from taloswbc.model import load_talos
-    from taloswbc.mpc import MPCConfig
-    from taloswbc.walk import WalkConfig
-
-    sole = load_talos().sole
-    push = experiments.Push(150, 90, at=1.85)  # to the left, 0.05 s after the third foot has left the floor
-    fixed = {"mpc": MPCConfig(move_steps=False), "config": WalkConfig(hurry=False)}
-    figure = plt.figure(figsize=(WIDTH, 5.0))
-    dashed = {"fill": False, "ec": MUTED, "lw": 0.9, "ls": (0, (3, 2.2))}
-    schedule = Schedule(10, Timing())
-    lands = {p.swing: p.end for p in schedule.phases if p.swing}
-    for row, (options, colour) in enumerate(((fixed, LEAST), ({}, ALL))):
-        axes = figure.add_axes((0.265, 0.565 - 0.435 * row, 0.72, 0.41))
-        run = experiments.walking(push, steps=8, **options)
-        t, com, xi, zmp = run["t"], run["com"], run["dcm"], run["zmp"]
-        stop = int(np.argmax(np.abs(xi[:, 1]) > 0.48)) if run.fell else len(t) - 1  # beyond the reach of the feet
-        for j, (planned, landed) in enumerate(zip(run.footsteps, run.landed)):
-            axes.add_patch(Polygon(planned.corners(sole), zorder=2, **dashed))
-            if not run.fell or lands.get(j, 0) < t[stop]:
-                axes.add_patch(Polygon(landed.corners(sole), fc=colour, ec="none", alpha=0.24, zorder=1))
-        axes.plot(*zmp[:stop].T, color="#b3a89d", lw=1, zorder=3, label="ZMP")
-        axes.plot(*xi[:stop].T, color=MORE, lw=1.9, zorder=4, label="DCM")
-        axes.plot(*com[:stop, :2].T, color=INK, lw=1.9, zorder=5, label="centre of mass")
-        x, y = com[int(np.searchsorted(t, push.at)), :2]
-        axes.annotate("", (x, y - 0.03), (x, -0.33), arrowprops={
-            "arrowstyle": "-|>,head_length=0.5,head_width=0.24", "color": INK, "lw": 1.8, "shrinkA": 0, "shrinkB": 0,
-        })  # fmt: skip
-        axes.text(x + 0.03, -0.27, f"{push.force:.0f} N for 0.1 s", fontsize=9.5, va="center")
-        if run.fell:
-            axes.plot(*xi[stop - 1], marker="x", ms=7, mew=2, color=LEAST, zorder=6)
-            axes.text(xi[stop - 1, 0] + 0.05, xi[stop - 1, 1], "falls", fontsize=9.5, va="center")
-        axes.set_aspect("equal")
-        axes.set(xlim=(-0.16, 2.50), ylim=(-0.37, 0.53), yticks=[-0.2, 0, 0.2, 0.4], xticks=[0, 0.5, 1, 1.5, 2])
-        axes.set_yticklabels(["−0.2", "0", "0.2", "0.4 m"], fontsize=9)
-        axes.set_xticklabels(["0", "0.5", "1", "1.5", "2 m"] if row else [], fontsize=9)
-        axes.grid(axis="y")
-        standing = ~run["swing"][:, 0]  # the left foot is the one in the air when the push comes
-        down = t[(t > push.at) & standing][0]
-        aside = [round(float(100 * (b.position - a.position)[1]), 1) for a, b in zip(run.footsteps, run.landed)]
-        print(f"recovery: {'fell' if run.fell else 'stays up'}, foot down at {down:.2f} s, cm to the left: {aside}")
-
-    texts = [
-        (
-            "a",
-            "Fixed footsteps",
-            ("The next foot lands where", "and when it was planned.", "The robot is past it by then."),
-        ),
-        ("b", "Free footsteps", ("The next foot lands 0.04 s", "earlier and 3 cm further left.", "That is enough.")),
-    ]
-    for (letter, words, lines), top in zip(texts, (0.92, 0.485)):
-        title(figure, 0.015, top, letter, words)
-        for i, line in enumerate(lines):
-            figure.text(0.015, top - 0.05 - 0.037 * i, line, fontsize=9.5, color=TEXT, va="baseline")
-    handles, labels = axes.get_legend_handles_labels()
-    handles += [Polygon([(0, 0)], **dashed), Polygon([(0, 0)], fc=PALE)]
-    figure.legend(
-        handles,
-        [*labels, "planned footstep", "where the foot stood"],
-        loc="lower right",
-        ncols=5,
-        bbox_to_anchor=(0.995, -0.005),
-        fontsize=9.5,
-        labelcolor=TEXT,
-        handlelength=1.4,
-        columnspacing=1.6,
-    )
-    save(figure, "recovery")
 
 
 def ros() -> None:
@@ -295,9 +165,7 @@ def reality() -> None:
     save(figure, "reality")
 
 
-FIGURES = {
-    "motions": motions, "limits": limits, "recovery": recovery, "ros": ros, "reality": reality
-}  # fmt: skip
+FIGURES = {"motions": motions, "ros": ros, "reality": reality}
 
 if __name__ == "__main__":
     use_style()

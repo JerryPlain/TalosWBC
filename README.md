@@ -22,12 +22,13 @@
 TalosWBC is a controller for the humanoid robot TALOS, which weighs 90 kg and has 30 actuated joints. With it, the robot walks, squats on one leg, uses its hands
 and recovers from pushes, so far in simulation only. All joint torques are computed from the physics of the robot, and nothing is learned from data.
 
-The difficult part is balance. A humanoid is a tall body on two small soles, and a firm push is enough to tip it over. To stay on its feet, it can shift the
-pressure under its soles, turn its upper body, or take a step. This project combines the three reactions and measures how much each of them helps.
+The difficult part is balance, because a humanoid is a tall body on two small soles. After a push it can shift the pressure under its soles, turn its upper body, or
+take a step. This project combines the three reactions and measures how much each of them helps.
 
-With its ankles alone, the standing robot survives short pushes of 332 N on average. With its hips and a step as well, it survives 539 N. The walking robot was
-pushed with 250 N. It survives 82 % of these pushes if the controller may move the next footsteps, and 8 % if they are fixed. Both results also hold in a second
-physics engine, MuJoCo, for which nothing was tuned.
+- **Standing.** With its ankles alone, the robot survives short pushes of 332 N on average. With its hips and a step as well, it survives 539 N.
+- **Walking.** When the robot is pushed with 250 N at 0.8 m/s, it stays up in 82 % of the cases if the controller may move the next footsteps, and in 8 % if they are
+  fixed.
+- **Second simulator.** Both results also hold in the physics engine MuJoCo, for which nothing was tuned.
 
 ## What the robot can do
 
@@ -38,38 +39,40 @@ while a hand draws circles 40 cm across. Commands can arrive at any time, becaus
 
 ## Motivation
 
-The floor can push back only where the soles touch it, so the resulting force always acts inside the *support polygon*, the area under and between the feet. With
-soles of 20 by 12 cm, this area is small. If a push moves the body too far towards its edge, the ankles can no longer bring it back, however strong they are. The
-robot then has to turn its upper body or take a step, and it has to do so quickly, because a body that tips over falls faster and faster.
+The floor can push back only where the soles touch it. The resulting force therefore always acts inside the *support polygon*, the area under and between the feet,
+which is small because the soles measure only 20 by 12 cm. If a push moves the body too far towards the edge of this area, the ankles can no longer bring it back,
+however strong they are. The robot then has to turn its upper body or take a step, and it has to be quick, because a body that tips over falls faster and faster.
 
 The arms and the legs also influence each other. A hand that reaches forward, for example, shifts the centre of mass. The torques of all joints are therefore computed
 together, which is called *whole-body control*.
 
 ## Method
 
-The controller plans footsteps for the commanded speed, predicts the balance and moves the footsteps if necessary, and then computes the torques of all joints. The
-figure shows these stages and what they do for a robot that is pushed while it walks. The stages use [published methods](docs/method.md#reading).
+<p align="center"><img src="docs/assets/pipeline.png" width="100%" alt="Pipeline in five parts. a: a push of 250 N moves the point where the robot is falling to, the DCM, away from the point where the floor pushes back, the ZMP. b: model predictive control plans the ZMP and moves the next footsteps. c: a quadratic program weighs seven tasks and computes the torques of 30 joints. d: the three strategies of the standing robot, ankles, hips and a step. e: the variants that are compared."></p>
 
-<p align="center"><img src="docs/assets/overview.png" width="100%" alt="a: block diagram of the controller, an MPC for the footsteps and a whole-body QP with its task weights and the joint torques, connected with the robot. b: the robot is pushed with 250 N. With fixed footsteps it falls after 1.1 s, with moved footsteps it walks on. c: two maps of 280 pushes. 56 are survived with fixed and 206 with moved footsteps. d: map of the strongest push survived while standing, on average 332 N with the ankles, 389 N with the hips as well and 539 N with a step."/></p>
+<sub>The controller measures where the robot is falling to (a), plans the balance and the next footsteps (b) and computes the torques of all joints (c). The standing robot has three strategies (d). The variants (e) show what the parts are worth.</sub>
 
-<sub>(a) The controller. The MPC looks 1.5 s ahead and chooses the zero-moment point <i>p</i> and the shifts &Delta;<sub><i>j</i></sub> of the next footsteps.
-The drawing shows its plan 0.3 s after the push, seen from above. The next four footsteps move 17 to 20 cm to the left, so that the divergent component
-<i>&xi;</i> stays close to the feet. Here <i>f<sub>k</sub></i> is the middle of the foot that carries the robot, and <i>S</i>(&Delta;) is the area of the
-shifted soles. The QP weighs the tasks of the whole body against each other (numbers and blue dots) and finds the torques <i>&tau;</i> of the 30 joints, within
-the friction cones <i>K</i> and the limits of the motors. The bars show these torques at the same moment. (b) The robot walks at 0.8 m/s and is pushed to the
-left with 250 N for 0.1 s. The orange arrow leads from the centre of mass <i>c</i> to the point above <i>&xi;</i>. If the footsteps stay where they were
-planned, <i>&xi;</i> runs away to the side (red path) and the robot falls. If they may move, <i>&xi;</i> stays near the new footsteps (orange path) and the
-robot walks on. (c) Seen from above, the place of a dot shows in which direction and how strongly the robot was pushed. Five dots side by side are the same push
-at five moments of a step. After the red pushes, the robot fell. The results are from PyBullet. (d) The same view for a standing robot that may use only its
-ankles, also its hips, or also a step. The lines show the strongest push that it survives in each direction, and the numbers are the means of 24 directions. The
-pictures show pushes of 200, 250 and 500 N.</sub>
+<details>
+<summary>What each part of the figure shows</summary>
+<br>
 
-The following sections explain the stages with a weaker push. The robot walks at 0.8 m/s and is pushed to the left with 150 N while its left foot is in the air.
+The robot walks at 0.8 m/s and is pushed to the left with 250 N for 0.1 s. Parts (a) to (c) show the recorded values 0.3 s after the push begins.
 
-### Balance: LIPM, ZMP and DCM
+- **(a)** For the plan, the robot is treated as one mass at a constant height *h*. The zero-moment point *p* (ZMP) is where the floor pushes back, and the divergent component of motion *ξ* (DCM) is where the robot is falling to. Here *c* is the centre of mass and *g* is gravity.
+- **(b)** The model predictive control (MPC) chooses the ZMPs *p<sub>k</sub>* of the next 30 intervals of 0.05 s and the shifts Δ<sub>*j*</sub> of the footsteps that can still be moved. The cost terms say what each of them is for, and *f<sub>k</sub>* is the middle of the foot that carries the robot. The next footsteps move 17 to 20 cm to the left.
+- **(c)** The quadratic program (QP) finds accelerations *v̇* and contact forces *λ* that fulfil the tasks of the whole body as well as possible, and the torques *τ* follow from them. The bars of the weights are on a logarithmic scale. The equations of motion, the friction cones 𝒦 and the torque limits are constraints. The right leg carries the robot, so its joints work hardest.
+- **(d)** When the robot stands, it first uses only its ankles, which keep the ZMP inside the soles. If that is not enough, the hips turn the upper body, and the force acts as if the floor pushed from further ahead (CMP). If the DCM still comes closer than 1 cm to the edge of the soles, the robot takes a step. The curves show recorded pushes ahead with 200, 250 and 500 N, and grey is the area of the soles that carry the robot.
+- **(e)** The variants change where and when the next foot lands, what the joints receive, and the physics engine.
 
-To plan ahead, the controller needs a simpler model than the whole robot with its 30 joints. It treats the robot as a single mass that moves at a constant height on a
-thin leg, which is called the *linear inverted pendulum model* (LIPM). Two points on the floor describe its balance:
+</details>
+
+The sections below follow the figure with one example, a robot that walks at 0.8 m/s and is pushed to the left with 250 N. The parts of the controller use
+[published methods](docs/method.md#reading), and [docs/method.md](docs/method.md) explains the formulas and parameters.
+
+### (a) Where the robot falls to
+
+To plan ahead, the controller uses a simpler model than the whole robot with its 30 joints. It treats the robot as a single mass at a constant height, which is called
+the *linear inverted pendulum model* (LIPM). Two points on the floor then describe the balance:
 
 - The *zero-moment point* (ZMP) is where the floor pushes back. The robot can shift it by changing the pressure under its soles, but only inside the support polygon.
 - The *divergent component of motion* (DCM), also called the capture point, is where the robot is falling to. It is the centre of mass plus its speed times
@@ -78,52 +81,65 @@ thin leg, which is called the *linear inverted pendulum model* (LIPM). Two point
 The DCM moves away from the ZMP, and the distance between them doubles about every 0.2 s. To stop a fall, the controller has to place the ZMP even further out than the
 DCM, which drives the DCM back. In the example, the push gives the body a speed to the left, so the DCM moves to the left, too.
 
-### Standing: ankles, hips and a step
+### (b) Planning the balance and the footsteps
 
-When the robot stands, the controller has three strategies to bring the DCM back. People use the same ones when they are pushed.
+A walking robot mostly stands on one foot, and after a push it is often not enough to shift the ZMP under this foot. The next foot has to land in the right place. Since
+a step takes half a second, this has to be planned ahead.
 
-| strategy | what the robot does | when it is no longer enough | strongest push survived, on average |
-|---|---|---|:---:|
-| ankles | It shifts the pressure under its feet, and with it the ZMP, against the fall. | when the ZMP reaches the edge of the soles | 332 N |
-| hips | It also turns the upper body and the arms quickly. The reaction to this rotation pushes the centre of mass back. | when the body cannot bend any further | 389 N |
-| step | It also puts a foot where the robot is falling to. | when the foot cannot get there in time | 539 N |
+*Model predictive control* (MPC) does this 50 times a second. It predicts the DCM for the next 1.5 s and solves a small optimization problem. The solution says where the
+ZMP should be and how far the next footsteps should move, so that the ZMP stays under the soles and the walk can go on afterwards. In the example, the next footsteps
+move 17 to 20 cm to the left, and the robot walks on. If the footsteps are fixed, it falls 1.1 s after the push.
 
-The ankles are always in use. The controller adds the hips when the ankles are no longer enough, and a step when the DCM comes closer than 1 cm to the edge of the
-soles.
-
-### Walking: model predictive control
-
-A walking robot mostly stands on one foot, and after a push it is often not enough to shift the ZMP under this foot. The next foot has to land in the right place, and
-since a step takes half a second, this has to be planned ahead.
-
-The commanded speed is first turned into footsteps. *Model predictive control* (MPC) then corrects them 50 times a second. It starts from the measured state, predicts
-the DCM for the next 1.5 s and solves a small optimization problem. The solution says where the ZMP should be and how far the next footsteps should move, so that the
-ZMP stays inside the support polygon and the walk can go on afterwards.
-
-In the example, the left foot lands 3 cm further to the left and 0.04 s earlier than planned, and the robot walks on. With fixed footsteps, it falls two steps later.
-In a test with 280 pushes, moving the footsteps prevented 150 falls and caused none. Landing the foot earlier, which is called *hurry* in the figures and tables,
-[turned out to be worth little](#sim-to-sim-transfer-to-mujoco).
-
-<p align="center"><img src="docs/assets/recovery.png" width="100%" alt="Two walks seen from above. a: with fixed footsteps the DCM leaves the feet after the push, and the robot falls. b: with free footsteps the next foot lands 0.04 s earlier and 3 cm further left, and the robot walks on."/></p>
-
-### All joints: whole-body control
+### (c) Torques for all joints
 
 The plan describes one mass and two feet, but the robot needs a torque for each of its 30 joints. Several goals also need the same joints. When the robot squats on one
 leg and draws a circle, for example, its centre of mass has to stay above the foot while the hand moves.
 
-Each goal is therefore a *task* with a weight, which sets its priority. The standing feet have the highest weight, followed by the centre of mass, the foot in the
-air, the hands, the upright chest and the posture. A *quadratic program* (QP) finds the accelerations and contact forces that fulfil the tasks as well as possible,
-1,000 times a second, and the torques follow from them. The equations of motion, the friction of the floor and the torque limits are constraints, so they hold in
-every solution.
+Each goal is therefore a *task* with a weight, which sets its priority. The standing foot has the highest weight, followed by the centre of mass. A *quadratic program*
+(QP) finds the accelerations and contact forces that fulfil all tasks as well as possible, 1,000 times a second, and the torques follow from them. The equations of
+motion, the friction of the floor and the torque limits are constraints, so they hold in every solution. The QP is built with
+[TSID](https://github.com/stack-of-tasks/tsid) (Task Space Inverse Dynamics).
 
-The QP is built with [TSID](https://github.com/stack-of-tasks/tsid) (Task Space Inverse Dynamics), and [docs/method.md](docs/method.md) explains its formulas and
-parameters. If the joints receive positions instead of torques, the hips and a step [bring no gain](docs/results.md#torques-or-joint-positions).
+### (d) Standing: ankles, hips and a step
+
+When the robot stands, the controller has three strategies to bring the DCM back. People use the same ones when they are pushed. The ankles are always in use, and the
+next strategy is added when the ones before are no longer enough.
+
+| strategy | what the robot does | when it is no longer enough |
+|---|---|---|
+| ankles | It shifts the pressure under its feet, and with it the ZMP, against the fall. | when the ZMP reaches the edge of the soles |
+| hips | It also turns the upper body and the arms quickly. The reaction to this rotation pushes the centre of mass back. | when the DCM comes closer than 1 cm to the edge of the soles |
+| step | It also puts a foot where the robot is falling to. | when the foot cannot get there in time |
+
+### (e) Variants
+
+To see what the parts are worth, we repeated the tests with one part changed at a time. The footsteps are fixed, moved, or moved and also landed earlier, which is
+called *hurry* in the tables. The joints receive torques or positions. All tests run in PyBullet and in MuJoCo.
 
 ## Results
 
-The tests were made in the physics engine PyBullet. A push acts on the chest for 0.1 s. With 250 N, it makes the whole robot 28 cm/s faster.
+<p align="center"><img src="docs/assets/results.png" width="100%" alt="Results in eight parts. a, b: after a push of 250 N the robot falls with fixed footsteps and walks on with moved ones. c, d: of 280 pushes while walking, 56 are survived with fixed and 206 with moved footsteps in PyBullet, 55 and 200 in MuJoCo. e: strongest push survived while standing, 332 N with the ankles, 389 N with the hips and 539 N with a step. f: torques against positions. g: six pushes in a row. h: errors that the walk tolerates."></p>
 
-<p align="center"><img src="docs/assets/limits.png" width="100%" alt="Left: the strongest push that the standing robot survives, by direction. Right: share of pushes survived while walking, from 100 to 400 N. The numbers are in the tables below. Dashed lines show the same tests in MuJoCo. They agree, except for the hurried footsteps, which are no better there than those that only move."/></p>
+<sub>Pushes while walking (a to d) and while standing (e to g), and the errors that the walk tolerates (h).</sub>
+
+<details>
+<summary>What each part of the figure shows</summary>
+<br>
+
+- **(a)** TALOS walks at 0.8 m/s and is pushed to the left with 250 N for 0.1 s. The orange arrow leads from the centre of mass *c* to the point above the DCM *ξ*, which is where the robot is falling to. With fixed footsteps, *ξ* runs away to the side (red path) and the robot falls. With moved footsteps, *ξ* stays near the feet (orange path) and the robot walks on.
+- **(b)** How far this push moves the DCM to the side, compared with the same walk without a push.
+- **(c)** Share of 40 pushes survived for each force. Solid lines are from PyBullet and dashed lines from MuJoCo, where nothing was tuned.
+- **(d)** The same pushes one by one. Seen from above, the place of a dot shows in which direction and how strongly the robot was pushed, from 100 N on the inner circle to 400 N on the outer one. Five dots side by side are the same push at five moments of a step, and the robot fell after the red ones. Landing the foot earlier helps in PyBullet, but MuJoCo does not confirm this.
+- **(e)** Strongest push that the standing robot survives in each of 24 directions, with the means in PyBullet beside it. A step helps most against pushes ahead and back, and adds nothing sideways.
+- **(f)** The same test in 8 directions with torques or positions as commands for the joints. The bars are from PyBullet and the circles from MuJoCo. With positions, the hips and a step bring no gain.
+- **(g)** Number of random sequences of six pushes, out of 24, that the standing robot survives with a pause of 3.2 or 4.0 s between the pushes.
+- **(h)** The largest error of each kind with which a walk without a push stays within 10 cm of its footsteps in PyBullet. Only one error acts at a time.
+
+</details>
+
+A push acts on the chest for 0.1 s. With 250 N, it makes the whole robot 28 cm/s faster. If not stated otherwise, the numbers are from PyBullet.
+
+### Standing
 
 | standing, strongest push survived | mean of 24 directions | weakest direction | strongest direction |
 |---|:---:|:---:|:---:|
@@ -131,24 +147,29 @@ The tests were made in the physics engine PyBullet. A push acts on the chest for
 | ankles, hips | 389 N | 290 N | 510 N |
 | **ankles, hips, a step** | **539 N** | **400 N** | **670 N** |
 
+<sub>24 directions. The force rises by 10 N until the robot falls.</sub>
+
+A step more than doubles the limit for pushes forward and back. Sideways it adds nothing, because the foot on the side of the fall carries the weight and cannot be
+lifted, and the other foot must not cross it. If the joints receive positions instead of torques, the hips and a step
+[bring no gain](docs/results.md#torques-or-joint-positions).
+
+### Walking
+
 | walking at 0.8 m/s, share of pushes survived | 100 N | 150 N | 200 N | 250 N | 300 N | 400 N |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | fixed footsteps | 72 % | 38 % | 20 % | 8 % | 2 % | 0 % |
 | **footsteps move** | **100 %** | **100 %** | **90 %** | **82 %** | **62 %** | **35 %** |
 | footsteps move and hurry | 100 % | 100 % | 95 % | 90 % | 70 % | 48 % |
 
-<sub>Standing: 24 directions, the force rises by 10 N until the robot falls. Walking: 40 pushes per cell, from 8 directions at 5 moments of a step.
-The dashed lines in the figure show the same tests in MuJoCo.</sub>
+<sub>40 pushes per cell, from 8 directions at 5 moments of a step.</sub>
 
-When the robot stands, a step more than doubles the limit for pushes forward and back. Sideways it adds nothing, because the foot on the side of the fall carries the
-weight and cannot be lifted, and the other foot must not cross it. When the robot walks with fixed footsteps, most pushes of 150 N already make it fall. If the
-footsteps may move, it survives all of them. Further tests, for example with several pushes in a row, are described in [docs/results.md](docs/results.md).
+With fixed footsteps, most pushes of 150 N already make the robot fall. If the footsteps may move, it survives all of them. Over all 280 pushes, moving the footsteps
+prevents 150 falls and causes none. Further tests, for example with several pushes in a row, are described in [docs/results.md](docs/results.md).
 
 ### Sim-to-sim transfer to MuJoCo
 
-Every simulator computes contact and friction in its own way, and a controller that was tuned in one of them may depend on such details. The same pushes were therefore
-repeated in MuJoCo, with the same controller and the same gains, and nothing was tuned for it. This is a cheap check before a test on a real robot, but it does not
-replace one.
+Every simulator computes contact and friction in its own way, and a controller that was tuned in one of them may depend on such details. We therefore repeated the same
+pushes in MuJoCo, with the same controller and the same gains. This is a cheap check before a test on a real robot, but it does not replace one.
 
 | | PyBullet | MuJoCo |
 |---|:---:|:---:|
@@ -160,11 +181,10 @@ replace one.
 | when they may also hurry | 223 of 280 | 200 of 280 |
 | &emsp;falls that hurrying prevents / causes on top | 25 / 8 | 19 / 19 |
 
-Two results hold in both engines. The first is the order of the three strategies, and the second is that a footstep has to move to where the robot is falling. A stiffer
-floor and half the time step do not change them either.
+Two results hold in both engines. Each of the three strategies adds to the one before, and a footstep has to move to where the robot is falling. A stiffer floor and half
+the time step do not change this either.
 
-Landing the foot earlier is not confirmed. In PyBullet alone it looks like a clear gain (sign test, p = 0.005), but in MuJoCo it prevents as many falls as it causes.
-A foot that is hurried right after lift-off stays low, which is part of the reason. But with the full step height, hurrying gains nothing reliable in either engine
+Landing the foot earlier is not confirmed. In PyBullet it looks like a clear gain (sign test, p = 0.005), but in MuJoCo it prevents as many falls as it causes
 ([details](docs/results.md#landing-the-foot-earlier)).
 
 ## Limitations
@@ -275,7 +295,7 @@ pip install -e ".[figures]"
 playwright install chromium                           # draws the robot
 
 python scripts/figures/draw_figures.py                # docs/assets/*.png, *.pdf
-python scripts/figures/overview/draw.py               # docs/assets/overview.*, needs lualatex
+python scripts/paper_figures/draw.py                  # docs/assets/pipeline.* and results.*, needs lualatex
 python scripts/export_demo.py pushes walks shoves     # recordings of the robot
 python scripts/figures/render_film.py                 # docs/assets/film.webp
 python -m http.server -d docs 8000                    # demo page: localhost:8000

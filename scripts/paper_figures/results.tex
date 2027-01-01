@@ -1,0 +1,78 @@
+% TalosWBC, the results: one push with fixed and with moved footsteps, 280 pushes in two engines, the standing robot.
+\input{paper.tex}
+\input{look.tex}
+\input{results_numbers.tex}
+\tikzset{grid/.style={draw=faint, line width=0.35pt}, py/.style={line width=1.1pt, line join=round}, mu/.style={line width=0.7pt, line join=round, dash pattern=on 2pt off 1.3pt}, landed/.style={draw=blue, line width=0.6pt, fill=blue!16}}
+\newcommand{\mass}[1]{\begin{scope}[shift={(#1)}] \fill[white] (0,0) circle[radius=1.15mm]; \fill[ink] (0,0) -- (1mm,0) arc[start angle=0, end angle=90, radius=1mm] -- cycle (0,0) -- (-1mm,0) arc[start angle=180, end angle=270, radius=1mm] -- cycle; \draw[ink, line width=0.5pt] (0,0) circle[radius=1mm]; \end{scope}}
+% a map of the 280 pushes: x, survived, fallen, how many survived
+\newcommand{\pushmap}[4]{\begin{scope}[shift={(#1,6.35)}, scale=0.79] \draw[line, line width=0.4pt] (0,0) circle[radius=0.63cm] (0,0) circle[radius=1.68cm];
+  \foreach \x/\y in #2 \fill[blue] (\x,\y) circle[radius=0.36mm]; \foreach \x/\y in #3 \fill[red] (\x,\y) circle[radius=0.36mm];
+  \draw[ink, line width=0.5pt, ->] (0,0.1) -- (0,0.42); \filldraw[fill=ink!12, draw=ink, line width=0.4pt] (-0.17,-0.28) rectangle (-0.05,-0.06) (0.05,-0.18) rectangle (0.17,0.04); \end{scope}
+  \node[word, text=blue] at (#1,4.62) {#4 survived};}
+\begin{document}
+\begin{paperfigure}
+\useasboundingbox (0,0) rectangle (17.8,18);
+% ------------------------------------------------ (a)
+\node[title] at (0,17.65) {(a) The same push of 250 N with fixed and with moved footsteps};
+\begin{scope}[shift={(0,9.55)}, x=9.6cm, y=9.6cm]
+  \fill[plate] \floorPlate; \draw[line, line width=0.3pt] \floorPlate; \draw[line, line width=0.3pt] \floorGrid;
+  \draw[dotted help, line width=0.5pt] \plannedFeet; \filldraw[landed] \landedFeet; \draw[amber, curve] \xiMoving; \draw[red, curve] \xiFixed;
+  \node[anchor=south west] at (0,0) {\includegraphics[width=9.6cm]{pictures/scene.png}};
+  \draw[red, line width=1.5pt, -{Stealth[length=2.6mm, width=2.2mm]}] \atTail -- \atChest; \path \atC coordinate (com);
+  \draw[amber, line width=0.5pt, dash pattern=on 1.6pt off 1.1pt] \atLead -- \atXi; \draw[white, line width=1.6pt, -{Stealth[length=2.1mm, width=1.75mm]}] \atC -- \atLead; \draw[amber, line width=0.8pt, -{Stealth[length=1.7mm, width=1.3mm]}] \atC -- \atLead;
+  \mass{com} \filldraw[draw=white, line width=0.5pt, fill=amber] \atXi circle[radius=0.85mm]; \filldraw[draw=white, line width=0.5pt, fill=green] \atP circle[radius=0.85mm];
+  \path \xiEnd coordinate (gone); \path \atTail coordinate (tail); \end{scope}
+\node[word, red] at ($(tail)+(0.1,-0.35)$) {250 N}; \node[left word, red] at ($(gone)+(0.1,0)$) {$\xi$};
+\node[word] at (1.9,17.05) {pushed, $t=0.3$ s}; \node[word, red] at (4.85,16.85) {fixed, $t=1.1$ s}; \node[word, blue] at (7.95,17.05) {moved, $t=2.4$ s};
+\begin{scope}[shift={(0.1,9.25)}] \mass{0.1,0.08} \node[left word] at (0.3,0) {$c$}; \fill[amber] (0.85,0.08) circle[radius=0.75mm]; \node[left word] at (1.02,0) {DCM $\xi$}; \fill[green] (2.35,0.08) circle[radius=0.75mm]; \node[left word] at (2.52,0) {ZMP $p$};
+  \draw[dotted help] (3.85,0) rectangle (4.17,0.18); \node[left word] at (4.3,0) {planned footstep}; \filldraw[landed] (6.9,0) rectangle (7.22,0.18); \node[left word] at (7.35,0) {moved footstep}; \end{scope}
+% ------------------------------------------------ (b)
+\node[title] at (10.55,17.65) {(b) DCM pushed to the side (cm)};
+\begin{scope}[shift={(11.25,14.3)}, x=2.45cm, y=0.029cm]
+  \foreach \v in {50,100} \draw[grid] (0,\v) -- (2.5,\v); \draw[axis] (0,105) -- (0,0) -- (2.55,0);
+  \foreach \v in {0,50,100} {\draw[axis] (0,\v) -- ++(-0.025,0); \node[tick, anchor=east] at (-0.04,\v) {\v};} \foreach \v in {0,1,2} {\draw[axis] (\v,0) -- ++(0,-2.2); \node[tick, anchor=base] at (\v,-12) {\v\ifnum\v=2 \,s\fi};}
+  \draw[red, line width=1.1pt, line join=round] plot coordinates {\awayFixed}; \draw[blue, line width=1.1pt, line join=round] plot coordinates {\awayFree};
+  \node[left word, text=red] at (1.17,84) {fixed, falls}; \node[left word, text=blue] at (1.5,31) {moved}; \end{scope}
+% ------------------------------------------------ (c)
+\node[title] at (10.55,13.1) {(c) Pushes survived while walking (\%)};
+\begin{scope}[shift={(11.25,9.95)}, x=0.0195cm, y=0.0265cm] \begin{scope}[shift={(-85,0)}]
+  \foreach \v in {50,100} \draw[grid] (85,\v) -- (405,\v); \draw[axis] (85,105) -- (85,0) -- (410,0);
+  \foreach \v in {0,50,100} {\draw[axis] (85,\v) -- ++(-3,0); \node[tick, anchor=east] at (80,\v) {\v};} \foreach \v in {100,200,300,400} {\draw[axis] (\v,0) -- ++(0,-2.4); \node[tick, anchor=base] at (\v,-13) {\v\ifnum\v=400 \,N\fi};}
+  \foreach \c/\a/\b in {red/\shareFixedPy/\shareFixedMu,amber/\shareHurriedPy/\shareHurriedMu,blue/\shareFreePy/\shareFreeMu} {\draw[\c, py] plot coordinates {\a}; \draw[\c, mu] plot coordinates {\b};}
+  \node[left word, text=red] at (152,46) {fixed}; \node[left word, text=blue] at (232,55) {moved}; \node[left word, text=amber!85!black] at (297,83) {moved, hurried}; \end{scope}\end{scope}
+% ------------------------------------------------ (d)
+\node[title] at (0,8.68) {(d) All 280 pushes while walking, every dot is one push};
+\foreach \x/\n in {1.35/fixed,4.32/moved,7.29/{moved, hurried},10.5/fixed,13.47/moved,16.44/{moved, hurried}} \node[word] at (\x,7.8) {\n};
+\pushmap{1.35}{\upFixedPy}{\downFixedPy}{\countFixedPy} \pushmap{4.32}{\upFreePy}{\downFreePy}{\countFreePy} \pushmap{7.29}{\upHurriedPy}{\downHurriedPy}{\countHurriedPy}
+\pushmap{10.5}{\upFixedMu}{\downFixedMu}{\countFixedMu} \pushmap{13.47}{\upFreeMu}{\downFreeMu}{\countFreeMu} \pushmap{16.44}{\upHurriedMu}{\downHurriedMu}{\countHurriedMu}
+\node[word, font=\size\bfseries] at (4.32,8.22) {PyBullet}; \node[word, font=\size\bfseries] at (13.47,8.22) {MuJoCo};
+\draw[line, line width=0.5pt] (8.9,4.6) -- (8.9,8.35);
+% ------------------------------------------------ (e)
+\node[title] at (0,3.95) {(e) Strongest push, standing};
+\begin{scope}[shift={(1.85,1.83)}, scale=0.83]
+  \foreach \q in {0.63,1.26,1.89} \draw[line, line width=0.35pt] (0,0) circle[radius=\q cm];
+  \draw[blue!45, py] \reachAnklePy; \draw[blue!75, py] \reachHipPy; \draw[blue!70!black, py] \reachStepPy; \draw[blue!45, mu] \reachAnkleMu; \draw[blue!70!black, mu] \reachStepMu;
+  \draw[ink, line width=0.5pt, ->] (0,0.08) -- (0,0.42); \filldraw[fill=ink!12, draw=ink, line width=0.4pt] (-0.17,-0.28) rectangle (-0.05,-0.06) (0.05,-0.18) rectangle (0.17,0.04);
+  \node[tick, fill=white, inner sep=0.5pt] at (0,-0.63) {200}; \node[tick, fill=white, inner sep=0.5pt] at (1.34,-1.34) {600 N}; \end{scope}
+\foreach \y/\c/\n/\v in {3.3/blue!45/ankles/332,2.95/blue!75/+ hips/389,2.6/blue!70!black/+ step/539} {\draw[\c, py] (3.95,\y+0.08) -- ++(0.35,0); \node[left word] at (4.4,\y) {\n}; \node[right word] at (6.05,\y) {\v\ N};}
+\draw[soft, py] (3.95,1.03) -- ++(0.35,0); \node[left word, small] at (4.4,0.95) {PyBullet}; \draw[soft, mu] (3.95,0.68) -- ++(0.35,0); \node[left word, small] at (4.4,0.6) {MuJoCo};
+% ------------------------------------------------ (f)
+\node[title] at (6.6,3.95) {(f) Torques or positions};
+\begin{scope}[shift={(7.3,0.75)}, y=0.0048cm]
+  \foreach \v in {200,400} \draw[grid] (0,\v) -- (3.2,\v); \draw[axis] (0,560) -- (0,0) -- (3.2,0); \foreach \v in {0,200,400} {\draw[axis] (0,\v) -- ++(-0.06,0); \node[tick, anchor=east] at (-0.1,\v) {\v};}
+  \foreach \x/\v/\m/\c in {0.25/\torqueAnklePy/\torqueAnkleMu/blue,0.8/\positionAnklePy/\positionAnkleMu/soft,1.85/\torqueAllPy/\torqueAllMu/blue,2.4/\positionAllPy/\positionAllMu/soft} {\fill[\c!70] (\x,0) rectangle (\x+0.45,\v); \filldraw[fill=white, draw=ink, line width=0.5pt] (\x+0.225,\m) circle[radius=0.55mm];}
+  \node[word] at (0.75,-85) {ankles}; \node[word] at (2.35,-85) {all three}; \node[left word] at (0.08,535) {N}; \end{scope}
+\fill[blue!70] (6.95,0.02) rectangle ++(0.3,0.16); \node[left word, small] at (7.33,0.02) {torques}; \fill[soft!70] (8.45,0.02) rectangle ++(0.3,0.16); \node[left word, small] at (8.83,0.02) {positions}; 
+% ------------------------------------------------ (g)
+\node[title] at (10.95,3.95) {(g) Six pushes in a row};
+\begin{scope}[shift={(11.45,0.75)}, x=0.0168cm, y=0.104cm] \begin{scope}[shift={(-290,0)}]
+  \foreach \v in {12,24} \draw[grid] (290,\v) -- (455,\v); \draw[axis] (290,26) -- (290,0) -- (460,0); \foreach \v in {0,12,24} {\draw[axis] (290,\v) -- ++(-3.5,0); \node[tick, anchor=east] at (284,\v) {\v};}
+  \foreach \v/\l in {300/300,350/350,400/400,450/{450 N}} {\draw[axis] (\v,0) -- ++(0,-0.6); \node[tick, anchor=base] at (\v,-3.3) {\l};}
+  \draw[learnline!55, py] plot coordinates {\rowShortPy}; \draw[learnline!55, mu] plot coordinates {\rowShortMu}; \draw[learnline!75!black, py] plot coordinates {\rowLongPy}; \draw[learnline!75!black, mu] plot coordinates {\rowLongMu};
+  \node[left word] at (297,13.5) {pause}; \node[left word, text=learnline!75!black] at (297,9.8) {4.0 s}; \node[left word, text=learnline!80] at (297,6.1) {3.2 s}; \end{scope}\end{scope}
+\node[left word, small] at (11.45,0.02) {of 24 sequences survived};
+% ------------------------------------------------ (h)
+\node[title] at (15.0,3.95) {(h) Tolerated errors};
+\foreach \y/\n/\v in {3.2/delay/8 ms,2.65/torque lost/8 \%,2.1/load on chest/15 kg,1.55/noise/{0.05 rad/s},1.0/friction/down to 0.2} {\node[left word] at (15.05,\y) {\n}; \node[right word] at (17.75,\y) {\v}; \draw[faint, line width=0.5pt] (15.05,\y-0.17) -- (17.75,\y-0.17);}
+\end{paperfigure}
+\end{document}

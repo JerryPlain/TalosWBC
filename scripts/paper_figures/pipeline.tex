@@ -1,0 +1,95 @@
+% TalosWBC, the method: the balance model, the MPC for the footsteps, the QP for all joints, the strategies while standing and the variants.
+\input{paper.tex}
+\input{look.tex}
+\input{pipeline_numbers.tex}
+\tikzset{plan/.style={draw=soft, line width=0.5pt, dash pattern=on 1.5pt off 1.1pt}, moved/.style={fill=blue!14, draw=blue, line width=0.5pt}, stuck/.style={fill=red!12, draw=red, line width=0.5pt}, stand/.style={fill=ink!12, draw=ink, line width=0.45pt}, xi way/.style={draw=amber, line width=1pt, line join=round, line cap=round}}
+\newcommand{\dotXi}[1]{\filldraw[fill=amber, draw=white, line width=0.5pt] #1 circle[radius=0.85mm];}
+\newcommand{\dotP}[1]{\filldraw[fill=green, draw=white, line width=0.5pt] #1 circle[radius=0.85mm];}
+\newcommand{\mass}[1]{\begin{scope}[shift={#1}] \fill[white] (0,0) circle[radius=1.15mm]; \fill[ink] (0,0) -- (1mm,0) arc[start angle=0, end angle=90, radius=1mm] -- cycle (0,0) -- (-1mm,0) arc[start angle=180, end angle=270, radius=1mm] -- cycle; \draw[ink, line width=0.5pt] (0,0) circle[radius=1mm]; \end{scope}}
+% a task of the QP: y, name, weight, length of its bar, points on the robot
+\newcommand{\task}[5]{\node[left word] at (0.3,#1) {#2}; \draw[line, line width=0.6pt] (3.05,#1+0.09) -- ++(1.2,0); \draw[learnline, line width=2.4pt] (3.05,#1+0.09) -- ++(1.2*#4,0); \node[left word] at (4.4,#1) {#3}; \foreach \p in {#5} {\draw[learnline!80, line width=0.4pt] (5.3,#1+0.09) -- (\p); \filldraw[fill=learnline, draw=white, line width=0.4pt] (\p) circle[radius=0.6mm];}}
+% DCM and ZMP of the standing robot over time: x, cm per cm, soles, ZMP, DCM, more, top tick
+\newcommand{\waves}[7]{\begin{scope}[shift={(#1,1.95)}, x=0.82cm, y=#2cm] \begin{scope} \clip (-0.05,-0.5/#2) rectangle (1.52,1.72/#2); \fill[ink!12] #3; \draw[green, line width=1pt, line join=round] plot coordinates {#4}; #6 \draw[xi way] plot coordinates {#5}; \end{scope}
+  \draw[axis] (0,1.75/#2) -- (0,-0.45/#2); \draw[axis, line!80!ink] (0,0) -- (1.5,0); \foreach \v in {0,#7} {\draw[axis] (0,\v) -- ++(-0.07,0); \node[tick, anchor=east] at (-0.1,\v) {\v};} \end{scope}}
+\begin{document}
+\begin{paperfigure}
+\useasboundingbox (0,0) rectangle (17.8,18.1);
+\fill[cool, region] (0,11.3) rectangle (5.9,18.1);
+\fill[warm, region] (6.05,11.3) rectangle (17.8,18.1);
+\fill[mint, region] (0,5.1) rectangle (17.8,11.15);
+\fill[cool, region] (0,0) rectangle (9.75,4.95);
+\fill[plate, region] (9.9,0) rectangle (17.8,4.95);
+% ================================================================== (a) balance
+\node[title] at (0.25,17.68) {(a) Where the robot falls to};
+\begin{scope}[shift={(0.55,13.0)}, x=3.75cm, y=3.75cm] \still{0,0}{3.75cm}{behind} \marksBehind \end{scope}
+\draw[red, line width=1.5pt, -{Stealth[length=2.6mm, width=2.2mm]}] (4.75,16.55) -- (3.2,16.55); \node[left word, text=red] at (4.0,16.72) {250 N};
+\draw[ink, line width=0.8pt, dash pattern=on 2pt off 1.2pt] (zmp) -- (com); \draw[soft, line width=0.4pt, dash pattern=on 1.2pt off 1pt] (com) -- (comfloor) (dcmhigh) -- (dcm);
+\draw[amber, line width=1.1pt, -{Stealth[length=1.9mm, width=1.6mm]}] (com) -- (dcmhigh);
+\mass{(com)} \dotXi{(dcm)} \dotP{(zmp)}
+\node[right word, text=amber!85!black] at ($(dcm)+(-0.5,-0.42)$) {DCM $\xi$}; \node[left word, text=green] at ($(zmp)+(0.28,-0.24)$) {ZMP $p$};
+\node[left word] at (4.55,15.1) {centre of}; \node[left word] at (4.55,14.75) {mass $c$}; \draw[leader] (4.5,15.1) -- ($(com)+(0.14,0.02)$);
+\node[left word] at (0.3,12.4) {$\xi=c+\dot c/\omega$}; \node[left word] at (3.05,12.4) {$\omega=\sqrt{g/h}$};
+\node[left word] at (0.3,11.9) {$\dot\xi=\omega\,(\xi-p)$}; \node[left word] at (3.05,11.9) {away from the ZMP,}; \node[left word] at (3.05,11.53) {twice as far in 0.2 s};
+% ================================================================== (b) the MPC
+\node[title] at (6.3,17.68) {(b) MPC for balance and footsteps, 50 times per second};
+\node[left word] at (6.35,17.1) {footsteps for 0.8 m/s}; \draw[wire] (9.05,17.19) -- (9.6,17.19); \node[left word] at (9.7,17.1) {plan for the next 1.5 s, 0.3 s after the push};
+\begin{scope}[shift={(4.1,14.5)}, x=5.1cm, y=5.1cm]
+  \plannedFeet \movedFeet \standingFoot \shifts
+  \draw[xi way] plot coordinates {\planXi}; \foreach \x/\y in \planP \fill[green] (\x,\y) circle[radius=0.42mm];
+  \dotXi{\nowXi} \dotP{\nowP}
+  \node[left word, text=amber!85!black] at (0.9,0.255) {$\xi_0$}; \node[left word, text=amber!85!black] at (2.095,0.16) {$\xi_{30}$}; \node[right word, text=green] at (0.845,0.2) {$p_k$};
+\end{scope}
+\node[left word, text=blue] at (13.95,15.15) {$\Delta_j$};
+\begin{scope}[shift={(15.0,17.03)}] \draw[plan] (0,-0.02) rectangle (0.36,0.2); \node[left word] at (0.5,0) {planned footstep}; \filldraw[moved] (0,-0.4) rectangle (0.36,-0.18); \node[left word] at (0.5,-0.38) {moved footstep}; \end{scope}
+\filldraw[formula] (6.35,11.55) rectangle (17.5,13.5);
+\node[left word] at (6.5,12.92) {$\displaystyle\min_{p,\Delta}$};
+\foreach \x/\f/\w in {7.3/{\sum_k\lVert p_k-f_k\rVert^2}/{ZMP near the}, 9.3/{+\;3\,\lVert p_k-p_{k-1}\rVert^2}/{gentle}, 11.35/{+\,\sum_j\lVert\Delta_j\rVert^2}/{near the}, 12.9/{+\,10\,\lVert\Delta_j-\Delta_{j-1}\rVert^2}/{same length}, 15.15/{+\,10^3\lVert\xi_{30}-\xi_{\mathrm{ref}}\rVert^2}/{the walk}} {\node[left word] at (\x,12.95) {$\tight\f$}; \node[left word, small, text=soft] at (\x+0.28,12.52) {\w};}
+\foreach \x/\w in {7.3/middle of the foot,9.3/for the ankles,11.35/plan,12.9/and width,15.15/can go on} \node[left word, small, text=soft] at (\x+0.28,12.22) {\w};
+\node[left word] at (6.5,11.76) {s.t.\enspace $\xi_{k+1}=e^{\omega T}\xi_k+(1-e^{\omega T})\,p_k$,\qquad $p_k$ inside 80 \% of the soles,\qquad steps within reach};
+\draw[wire] (5.35,13.9) -- (6.3,13.9); \node[word] at (5.75,14.03) {$\xi$};
+% ================================================================== (c) the QP
+\node[title] at (0.25,10.73) {(c) QP for all 30 joints, 1{,}000 times per second};
+\begin{scope}[shift={(5.85,5.2)}, x=3.75cm, y=3.75cm] \still{0,0}{3.75cm}{front} \marksFront \end{scope}
+\node[word, small] at (3.65,10.2) {weight $w_i$};
+\task{9.65}{chest, pelvis upright}{1}{0.5}{chest,pelvis}
+\task{9.1}{centre of mass}{$10^3$}{0.875}{com}
+\task{8.55}{hands swing}{2}{0.54}{righthand,lefthand}
+\task{8.0}{posture}{$10^{-2}$}{0.25}{rightknee,leftknee}
+\task{7.45}{foot in the air}{20}{0.66}{leftfoot}
+\task{6.9}{standing foot}{$10^4$}{1.0}{rightfoot}
+\node[left word] at (0.3,6.35) {angular momentum}; \draw[line, line width=0.6pt] (3.05,6.44) -- ++(1.2,0); \draw[learnline, line width=2.4pt] (3.05,6.44) -- ++(0.25,0); \node[left word, small] at (4.4,6.35) {$5\cdot10^{-3}$};
+\node[left word] at (0.3,5.55) {$a_i=a_i^*+k_d\,\dot e_i+k_p\,e_i$ for the error $e_i$ of each task};
+\filldraw[formula] (10.75,8.45) rectangle (17.5,10.2);
+\node[left word] at (10.9,9.62) {$\displaystyle\min_{\dot v,\lambda}\;\sum_i w_i\lVert J_i\dot v+\dot J_iv-a_i\rVert^2$};
+\node[left word] at (10.9,8.72) {s.t.\enspace $M\dot v+b=S^\top\tau+J_c^\top\lambda,\ \ \lambda\in\mathcal K,\ \ |\tau|\le\tau_{\max}$};
+\begin{scope}[shift={(11.35,6.85)}, x=0.168cm, y=0.95cm]
+  \draw[soft, line width=0.4pt, dash pattern=on 1.5pt off 1.2pt] (0,1) -- (\loadsEnd,1) (0,-1) -- (\loadsEnd,-1); \draw[axis] (0,0) -- (\loadsEnd,0);
+  \foreach \x/\v in \loads \fill[learnline] (\x-0.36,0) rectangle (\x+0.36,\v);
+  \foreach \x/\n in \loadNames \node[word, small] at (\x,-1.42) {\n};
+  \node[right word] at (-0.6,0.9) {$\tau_{\max}$}; \node[right word] at (-0.6,-0.1) {$\tau$}; \end{scope}
+\draw[wire] (14.1,8.42) -- (14.1,7.95);
+\draw[wire] (11.0,6.25) -- (9.85,6.25); \node[word] at (10.35,6.38) {$\tau$};
+% between the two controllers
+\draw[wire] (13.4,11.52) -- (13.4,10.23); \node[left word] at (13.55,10.72) {ZMP $p_0$ and moved footsteps $\Delta_j$};
+\draw[wire] (9.0,10.0) -- (9.0,11.22) ; \node[left word] at (9.12,10.72) {measured $q,v$};
+% ================================================================== (d) standing
+\node[title] at (0.25,4.53) {(d) Standing, three strategies};
+\foreach \x/\w/\f in {0.15/1.21/ankle,3.2/1.75/hip,6.55/1.45/step} \node[anchor=south west] at (\x,1.35) {\includegraphics[width=\w cm]{pictures/\f.png}};
+\foreach \x/\n in {0.3/ankles,3.6/hips,7.0/step} \node[left word, font=\size\bfseries] at (\x,3.92) {\n};
+\draw[wire] (1.35,4.0) -- (3.45,4.0); \node[word, small] at (2.4,4.1) {$p^*$ off the soles}; \draw[wire] (4.35,4.0) -- (6.85,4.0); \node[word, small] at (5.6,4.1) {$\xi$ 1 cm from the edge};
+\waves{1.85}{0.092}{\solesAnkle}{\zmpAnkle}{\xiAnkle}{}{10} \waves{5.3}{0.092}{\solesHip}{\zmpHip}{\xiHip}{\draw[learnline, line width=0.8pt, dash pattern=on 1.6pt off 1pt] plot coordinates {\cmpHip};}{10} \waves{8.35}{0.029}{\solesStep}{\zmpStep}{\xiStep}{}{40}
+\node[right word, small] at (3.1,1.3) {1.5 s}; \node[left word, small] at (1.92,3.5) {ahead, cm};
+\node[left word, text=green] at (2.28,2.9) {$p$}; \node[left word, text=amber!85!black] at (2.0,2.1) {$\xi$}; \node[left word, small, text=learnline] at (5.5,3.25) {CMP}; \node[left word, small, text=soft] at (2.4,1.6) {soles};
+\node[left word] at (0.3,0.85) {$p^*=\xi+(\xi-\xi_0)$}; \node[left word] at (0.3,0.4) {inside the soles};
+\node[left word] at (3.6,0.85) {$\dot L=mg\,(-\delta_y,\delta_x)$}; \node[left word] at (3.6,0.4) {for the rest $\delta$ of $p^*$};
+\node[left word] at (7.0,0.85) {MPC as in (b),}; \node[left word] at (7.0,0.4) {five steps};
+% ================================================================== (e) variants
+\node[title] at (10.15,4.53) {(e) Variants for comparison}; \node[left word] at (10.15,4.08) {next footstep after the push};
+\begin{scope}[shift={(9.05,2.95)}, x=2.7cm, y=2.7cm] \nextFixed \end{scope} \begin{scope}[shift={(11.6,2.95)}, x=2.7cm, y=2.7cm] \nextFree \end{scope} \begin{scope}[shift={(14.15,2.95)}, x=2.7cm, y=2.7cm] \nextHurried \end{scope}
+\foreach \x/\a/\b in {10.35/\textbf{fixed steps}/{$\Delta_j=0$,\enspace \landsFixed\ s}, 12.9/\textbf{moved} as in (b)/{lands after \landsFree\ s}, 15.45/\textbf{moved, hurried}/{after \landsHurried\ s}} {\node[left word] at (\x,2.15) {\a}; \node[left word] at (\x,1.75) {\b};}
+\draw[line, line width=0.5pt] (10.15,1.5) -- (17.55,1.5);
+\node[left word] at (10.15,1.05) {\textbf{torques} $\tau$, or \textbf{positions}\enspace $\tight\dot q^*\!\leftarrow\dot q^*\!+\Delta t\,\dot v,\ q^*\!\leftarrow q^*\!+\Delta t\,\dot q^*$};
+\draw[line, line width=0.5pt] (10.15,0.8) -- (17.55,0.8);
+\node[left word] at (10.15,0.35) {\textbf{PyBullet}, or \textbf{MuJoCo} with the same gains};
+\end{paperfigure}
+\end{document}
