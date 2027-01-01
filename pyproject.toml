@@ -22,7 +22,7 @@ dependencies = [
 
 [project.optional-dependencies]
 mujoco = ["mujoco>=3.3"]  # the second physics engine
-figures = ["matplotlib>=3.8", "pillow>=10", "playwright>=1.45"]
+figures = ["matplotlib>=3.8", "pillow>=10", "playwright>=1.45", "pymupdf>=1.24"]
 dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.5"]
 
 [project.scripts]

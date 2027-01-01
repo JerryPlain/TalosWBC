@@ -10,6 +10,8 @@ dist/
 
 # recorded runs
 *.npz
+scripts/figures/overview/push.json
+scripts/figures/overview/pictures/raw_*.png
 
 # editors and systems
 .DS_Store

@@ -47,12 +47,24 @@ together, which is called *whole-body control*.
 
 ## Method
 
-The controller has three stages, which the figure shows from left to right. It plans footsteps for the commanded speed, predicts the balance and corrects the
-footsteps if necessary, and computes the torques of all joints. The stages use [published methods](docs/method.md#reading).
+The controller plans footsteps for the commanded speed, predicts the balance and moves the footsteps if necessary, and then computes the torques of all joints. The
+figure shows these stages and what they do for a robot that is pushed while it walks. The stages use [published methods](docs/method.md#reading).
 
-<p align="center"><img src="docs/assets/overview.png" width="100%" alt="Three stages. a: footsteps for the commanded speed. b: balance, 50 times a second: a path for the DCM that the feet can support. c: whole body, 1000 times a second: tasks with weights. The result is 30 torques, and the measured state goes back to b and c."/></p>
+<p align="center"><img src="docs/assets/overview.png" width="100%" alt="a: block diagram of the controller, an MPC for the footsteps and a whole-body QP with its task weights and the joint torques, connected with the robot. b: the robot is pushed with 250 N. With fixed footsteps it falls after 1.1 s, with moved footsteps it walks on. c: two maps of 280 pushes. 56 are survived with fixed and 206 with moved footsteps. d: map of the strongest push survived while standing, on average 332 N with the ankles, 389 N with the hips as well and 539 N with a step."/></p>
 
-As an example, the following sections use a robot that walks at 0.8 m/s and is pushed to the left with 150 N while its left foot is in the air.
+<sub>(a) The controller. The MPC looks 1.5 s ahead and chooses the zero-moment point <i>p</i> and the shifts &Delta;<sub><i>j</i></sub> of the next footsteps.
+The drawing shows its plan 0.3 s after the push, seen from above. The next four footsteps move 17 to 20 cm to the left, so that the divergent component
+<i>&xi;</i> stays close to the feet. Here <i>f<sub>k</sub></i> is the middle of the foot that carries the robot, and <i>S</i>(&Delta;) is the area of the
+shifted soles. The QP weighs the tasks of the whole body against each other (numbers and blue dots) and finds the torques <i>&tau;</i> of the 30 joints, within
+the friction cones <i>K</i> and the limits of the motors. The bars show these torques at the same moment. (b) The robot walks at 0.8 m/s and is pushed to the
+left with 250 N for 0.1 s. The orange arrow leads from the centre of mass <i>c</i> to the point above <i>&xi;</i>. If the footsteps stay where they were
+planned, <i>&xi;</i> runs away to the side (red path) and the robot falls. If they may move, <i>&xi;</i> stays near the new footsteps (orange path) and the
+robot walks on. (c) Seen from above, the place of a dot shows in which direction and how strongly the robot was pushed. Five dots side by side are the same push
+at five moments of a step. After the red pushes, the robot fell. The results are from PyBullet. (d) The same view for a standing robot that may use only its
+ankles, also its hips, or also a step. The lines show the strongest push that it survives in each direction, and the numbers are the means of 24 directions. The
+pictures show pushes of 200, 250 and 500 N.</sub>
+
+The following sections explain the stages with a weaker push. The robot walks at 0.8 m/s and is pushed to the left with 150 N while its left foot is in the air.
 
 ### Balance: LIPM, ZMP and DCM
 
@@ -263,6 +275,7 @@ pip install -e ".[figures]"
 playwright install chromium                           # draws the robot
 
 python scripts/figures/draw_figures.py                # docs/assets/*.png, *.pdf
+python scripts/figures/overview/draw.py               # docs/assets/overview.*, needs lualatex
 python scripts/export_demo.py pushes walks shoves     # recordings of the robot
 python scripts/figures/render_film.py                 # docs/assets/film.webp
 python -m http.server -d docs 8000                    # demo page: localhost:8000
